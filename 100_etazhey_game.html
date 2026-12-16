@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#080d13">
+<title>100 этажей — Не оглядывайся</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080d13;color:#fff;font-family:system-ui;touch-action:none}
+#game{position:relative;width:100vw;height:100dvh;background:#080d13}
+canvas{display:block;width:100%;height:100%}
+#hud{position:absolute;top:12px;left:14px;right:14px;display:flex;justify-content:space-between;font-weight:800;text-shadow:0 2px 5px #000;pointer-events:none}
+#hint{position:absolute;bottom:12px;left:10px;right:95px;text-align:center;font-size:12px;text-shadow:0 2px 5px #000;pointer-events:none}
+#act{position:absolute;right:15px;bottom:20px;width:76px;height:76px;border-radius:50%;border:2px solid #fff9;background:#d6e9df;color:#10221e;font-weight:900;font-size:12px}
+#cover{position:absolute;inset:0;background:#080d13ed;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px}
+#cover h1{font-size:clamp(25px,6vw,42px);margin:8px 0}
+#cover p{max-width:430px;color:#c5d0d8;font-size:14px;line-height:1.5}
+#start{border:0;border-radius:12px;background:#a5e5d1;color:#10221e;padding:14px 28px;font-size:16px;font-weight:900;margin-top:12px}
+#toast{position:absolute;top:54px;left:10px;right:10px;text-align:center;font-weight:700;text-shadow:0 2px 5px #000;pointer-events:none}
+@media (orientation:portrait){#game:fullscreen{width:100vw;height:100vh}}
+</style>
+</head>
+<body>
+<div id="game">
+<canvas id="view" width="640" height="480"></canvas>
+<div id="hud"><span id="floor">ЭТАЖ 1</span><span id="keys">🔑 0/3</span></div>
+<div id="toast"></div><div id="hint">Слева — движение · справа — обзор</div>
+<button id="act">ДЕЙСТВИЕ</button>
+<div id="cover"><div style="font-size:52px">🏚️</div><h1>100 ЭТАЖЕЙ</h1><div style="letter-spacing:4px">НЕ ОГЛЯДЫВАЙСЯ</div><p>Найди три ключа, открой дверь и поднимайся выше. Шорох бродит по коридорам. Прячься в шкафах!</p><p>Левая половина экрана — ходить. Правая — поворачивать камеру. Нажми «ДЕЙСТВИЕ» рядом со шкафом или дверью.</p><button id="start">НАЧАТЬ ИГРУ</button></div>
+</div>
+<script>
+(()=>{
+const canvas=document.querySelector('#view'),ctx=canvas.getContext('2d'),W=640,H=480;
+const $=s=>document.querySelector(s);
+const maps=[
+["############","#..........#","#.##.#.###.#","#....#.....#","###....##..#","#..##......#","#.....##...#","#.##....##.#","#....#.....#","#.##.#......","............","############"],
+["############","#..........#","#.####.#...#","#......#.#.#","###.####.#.#","#..........#","#.######...#","#..........#","#.##.####..#","#....#.....#","............","############"],
+["############","#..........#","#..#.#####.#","#..#.......#","#.####.###.#","#..........#","###.##.##..#","#..........#","#.####.###.#","#..........#","............","############"]
+];
+let map,p,monster,keys,closets,door,floor=1,found=0,angle=0,active=false,hidden=false,dead=false,last=0;
+const touches={};let toastTimer;
+function say(s){$('#toast').textContent=s;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').textContent='',1800)}
+function distance(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+function wall(x,y){return !map[Math.floor(y)]||map[Math.floor(y)][Math.floor(x)]!==0}
+function setup(){
+ map=maps[(floor-1)%maps.length].map(r=>r.split('').map(c=>c==='#'?1:0));
+ p={x:1.5,y:1.5};angle=0;found=0;hidden=false;dead=false;
+ keys=[[9.5,1.5],[1.5,9.5],[9.5,9.5]].map(([x,y])=>({x,y,got:false}));
+ closets=[[4.5,1.5],[8.5,5.5],[2.5,7.5],[7.5,9.5]].map(([x,y])=>({x,y}));
+ door={x:10.5,y:10.5};monster={x:9.5,y:7.5,dir:Math.PI,alert:0};
+ $('#floor').textContent='ЭТАЖ '+floor;$('#keys').textContent='🔑 0/3';
+}
+function move(dx,dy){if(hidden)return;if(!wall(p.x+dx,p.y))p.x+=dx;if(!wall(p.x,p.y+dy))p.y+=dy}
+function action(){
+ if(!active)return;
+ if(hidden){hidden=false;p.x+=Math.cos(angle)*.35;p.y+=Math.sin(angle)*.35;say('Ты вышел из шкафа.');return}
+ let closet=closets.find(o=>distance(p,o)<1.35);
+ if(closet){hidden=true;say('Ты спрятался. Не выходи, пока Шорох рядом!');return}
+ if(distance(p,door)<1.6){
+  if(found<3){say('Нужно ещё '+(3-found)+' ключа!');return}
+  floor++;setup();say('Этаж '+floor+'. Здесь опаснее...');return
+ }
+ say('Подойди ближе к шкафу или двери.');
+}
+function update(dt){
+ if(!active||dead||hidden)return;
+ const left=Object.values(touches).find(t=>t.side==='left');
+ const right=Object.values(touches).find(t=>t.side==='right');
+ if(left){let dx=left.x-left.sx,dy=left.y-left.sy,len=Math.hypot(dx,dy),mag=Math.min(1,len/48),f=-dy/Math.max(1,len)*mag,s=dx/Math.max(1,len)*mag,sp=2.5*dt;move((Math.cos(angle)*f-Math.sin(angle)*s)*sp,(Math.sin(angle)*f+Math.cos(angle)*s)*sp)}
+ if(right)angle+=right.dx*.004;
+ let d=distance(p,monster);
+ if(d<6)monster.alert=Math.min(1,monster.alert+dt*.7);else monster.alert=Math.max(0,monster.alert-dt*.3);
+ let speed=(monster.alert>.1?1.15:.58)+floor*.035;
+ if(monster.alert>.1){let a=Math.atan2(p.y-monster.y,p.x-monster.x),dx=Math.cos(a)*speed*dt,dy=Math.sin(a)*speed*dt;if(!wall(monster.x+dx,monster.y))monster.x+=dx;if(!wall(monster.x,monster.y+dy))monster.y+=dy}
+ else{monster.dir+=Math.sin(performance.now()/1500)*dt*.6;let dx=Math.cos(monster.dir)*speed*dt,dy=Math.sin(monster.dir)*speed*dt;if(wall(monster.x+dx,monster.y)||wall(monster.x,monster.y+dy))monster.dir+=2;else{monster.x+=dx;monster.y+=dy}}
+ keys.forEach(k=>{if(!k.got&&distance(p,k)<.65){k.got=true;found++;$('#keys').textContent='🔑 '+found+'/3';say('Ключ найден! '+found+'/3')}});
+ if(d<.58){dead=true;active=false;$('#cover').style.display='flex';$('#cover').innerHTML='<div style="font-size:52px">👁️</div><h1>ТЕБЯ НАШЛИ</h1><p>Шорох поймал тебя. Попробуй пройти этаж ещё раз.</p><button id="start">ПОВТОРИТЬ ЭТАЖ</button>';$('#start').onclick=()=>{setup();active=true;$('#cover').style.display='none'};}
+}
+function render(){
+ ctx.fillStyle='#111923';ctx.fillRect(0,0,W,H);
+ let img=ctx.createImageData(W,H),b=img.data;
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){let v=y>H/2?26:14,i=(y*W+x)*4;b[i]=v*.7;b[i+1]=v*.85;b[i+2]=v;b[i+3]=255}ctx.putImageData(img,0,0);
+ let depth=Array(W).fill(30);
+ for(let x=0;x<W;x++){let ray=angle+Math.atan((x-W/2)/(W*.7)),rx=Math.cos(ray),ry=Math.sin(ray),d=0;while(d<20&&!wall(p.x+rx*d,p.y+ry*d))d+=.035;depth[x]=d*Math.cos(ray-angle);let h=Math.min(H,H/(depth[x]*.75)),top=H/2-h/2,sh=Math.max(16,125-depth[x]*9);ctx.fillStyle=`rgb(${sh*.55},${sh*.72},${sh})`;ctx.fillRect(x,top,1,h)}
+ function sprite(x,y,emoji,size){let dx=x-p.x,dy=y-p.y,d=Math.hypot(dx,dy),a=Math.atan2(dy,dx)-angle;while(a>Math.PI)a-=2*Math.PI;while(a< -Math.PI)a+=2*Math.PI;if(Math.abs(a)>1.12||d<.1)return;let sx=W/2+Math.tan(a)*W*.7;if(sx<0||sx>=W||depth[Math.floor(sx)]<d*.92)return;ctx.font=Math.min(180,115/d)*size+'px serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(emoji,sx,H/2)}
+ keys.forEach(k=>{if(!k.got)sprite(k.x,k.y,'🔑',.75)});closets.forEach(o=>sprite(o.x,o.y,'🗄️',1.2));sprite(door.x,door.y,'🚪',1.4);if(!hidden)sprite(monster.x,monster.y,'👁️',1.8);
+ ctx.strokeStyle='#ffffffaa';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(W/2-7,H/2);ctx.lineTo(W/2+7,H/2);ctx.moveTo(W/2,H/2-7);ctx.lineTo(W/2,H/2+7);ctx.stroke();
+ if(hidden){ctx.fillStyle='#080b10';ctx.fillRect(0,0,W,H);ctx.fillStyle='#a5e5d1';ctx.textAlign='center';ctx.font='bold 23px system-ui';ctx.fillText('ТЫ В ШКАФУ',W/2,H/2);ctx.font='14px system-ui';ctx.fillText('Не выходи, пока монстр рядом...',W/2,H/2+30)}
+}
+function frame(t){let dt=Math.min(.04,(t-last)/1000||0);last=t;update(dt);render();requestAnimationFrame(frame)}
+const game=$('#game');
+game.addEventListener('pointerdown',e=>{if(!active||e.target===$('#act'))return;e.preventDefault();game.setPointerCapture(e.pointerId);let r=game.getBoundingClientRect(),side=e.clientX-r.left<r.width/2?'left':'right';touches[e.pointerId]={side,sx:e.clientX,sy:e.clientY,x:e.clientX,y:e.clientY,dx:0}});
+game.addEventListener('pointermove',e=>{let t=touches[e.pointerId];if(!t)return;if(t.side==='left'){t.x=e.clientX;t.y=e.clientY}else{t.dx=e.clientX-t.x;t.x=e.clientX;t.y=e.clientY}});
+['pointerup','pointercancel'].forEach(ev=>game.addEventListener(ev,e=>delete touches[e.pointerId]));
+$('#act').addEventListener('pointerdown',e=>{e.preventDefault();action()});
+$('#start').onclick=async()=>{floor=1;setup();active=true;$('#cover').style.display='none';try{if(!document.fullscreenElement)await game.requestFullscreen();if(screen.orientation?.lock)await screen.orientation.lock('landscape')}catch(e){}};
+setup();requestAnimationFrame(frame);
+})();
+</script>
+</body></html>
