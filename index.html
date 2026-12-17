@@ -21,7 +21,7 @@ canvas{display:block;width:100%;height:100%}
 </head>
 <body>
 <div id="game">
-<canvas id="view" width="640" height="480"></canvas>
+<canvas id="view" width="400" height="300"></canvas>
 <div id="hud"><span id="floor">ЭТАЖ 1</span><span id="keys">🔑 0/3</span></div>
 <div id="toast"></div><div id="hint">Слева — движение · справа — обзор</div>
 <button id="act">ДЕЙСТВИЕ</button>
@@ -29,7 +29,7 @@ canvas{display:block;width:100%;height:100%}
 </div>
 <script>
 (()=>{
-const canvas=document.querySelector('#view'),ctx=canvas.getContext('2d'),W=640,H=480;
+const canvas=document.querySelector('#view'),ctx=canvas.getContext('2d'),W=400,H=300;
 const $=s=>document.querySelector(s);
 const maps=[
 ["############","#..........#","#.##.#.###.#","#....#.....#","###....##..#","#..##......#","#.....##...#","#.##....##.#","#....#.....#","#.##.#......","............","############"],
@@ -77,11 +77,10 @@ function update(dt){
 }
 function render(){
  ctx.fillStyle='#111923';ctx.fillRect(0,0,W,H);
- let img=ctx.createImageData(W,H),b=img.data;
- for(let y=0;y<H;y++)for(let x=0;x<W;x++){let v=y>H/2?26:14,i=(y*W+x)*4;b[i]=v*.7;b[i+1]=v*.85;b[i+2]=v;b[i+3]=255}ctx.putImageData(img,0,0);
+ ctx.fillStyle='#10151b';ctx.fillRect(0,0,W,H/2);ctx.fillStyle='#201a14';ctx.fillRect(0,H/2,W,H/2);
  let depth=Array(W).fill(30);
- for(let y=H/2+1;y<H;y+=2){let z=H/(2*(y-H/2));for(let x=0;x<W;x+=4){let a=(x-W/2)/(W*.7),wx=p.x+z*(Math.cos(angle)-a*Math.sin(angle)),wy=p.y+z*(Math.sin(angle)+a*Math.cos(angle));let seam=Math.abs(wx*3-Math.round(wx*3))<.055||Math.abs(wy-Math.round(wy))<.025;let v=Math.max(9,65-z*5)+Math.sin(wx*87+Math.sin(wy*11))*7;ctx.fillStyle=seam?'#17100b':`rgb(${v},${v*.72},${v*.48})`;ctx.fillRect(x,y,4,2)}}
- for(let x=0;x<W;x++){let ray=angle+Math.atan((x-W/2)/(W*.7)),rx=Math.cos(ray),ry=Math.sin(ray),d=0;while(d<20&&!wall(p.x+rx*d,p.y+ry*d))d+=.035;depth[x]=d*Math.cos(ray-angle);let h=Math.min(H,H/(depth[x]*.75)),top=H/2-h/2,sh=Math.max(16,125-depth[x]*9);let wx=p.x+rx*d,wy=p.y+ry*d,u=Math.abs(wx-Math.round(wx))<.06?wy:wx;let grain=Math.sin(u*83)*5+Math.sin(u*211)*3;ctx.fillStyle=`rgb(${sh*.83+grain},${sh*.65+grain},${sh*.43+grain})`;ctx.fillRect(x,top,1,h);ctx.fillStyle='#24170f';ctx.fillRect(x,top+h*.65,1,h*.025);ctx.fillRect(x,top+h*.94,1,h*.06);if(Math.abs(u*3-Math.round(u*3))<.035)ctx.fillRect(x,top+h*.68,1,h*.26)}
+ for(let y=H/2+1;y<H;y+=4){let z=H/(2*(y-H/2));for(let x=0;x<W;x+=8){let a=(x-W/2)/(W*.7),wx=p.x+z*(Math.cos(angle)-a*Math.sin(angle)),wy=p.y+z*(Math.sin(angle)+a*Math.cos(angle));let seam=Math.abs(wx*3-Math.round(wx*3))<.055||Math.abs(wy-Math.round(wy))<.025;let v=Math.max(9,65-z*5)+Math.sin(wx*87+Math.sin(wy*11))*7;ctx.fillStyle=seam?'#17100b':`rgb(${v},${v*.72},${v*.48})`;ctx.fillRect(x,y,8,4)}}
+ for(let x=0;x<W;x++){let ray=angle+Math.atan((x-W/2)/(W*.7)),rx=Math.cos(ray),ry=Math.sin(ray),d=0;while(d<20&&!wall(p.x+rx*d,p.y+ry*d))d+=.06;depth[x]=d*Math.cos(ray-angle);let h=Math.min(H,H/(depth[x]*.75)),top=H/2-h/2,sh=Math.max(16,125-depth[x]*9);let wx=p.x+rx*d,wy=p.y+ry*d,u=Math.abs(wx-Math.round(wx))<.06?wy:wx;let grain=Math.sin(u*83)*5+Math.sin(u*211)*3;ctx.fillStyle=`rgb(${sh*.83+grain},${sh*.65+grain},${sh*.43+grain})`;ctx.fillRect(x,top,1,h);ctx.fillStyle='#24170f';ctx.fillRect(x,top+h*.65,1,h*.025);ctx.fillRect(x,top+h*.94,1,h*.06);if(Math.abs(u*3-Math.round(u*3))<.035)ctx.fillRect(x,top+h*.68,1,h*.26)}
  function sprite(x,y,emoji,size){let dx=x-p.x,dy=y-p.y,d=Math.hypot(dx,dy),a=Math.atan2(dy,dx)-angle;while(a>Math.PI)a-=2*Math.PI;while(a< -Math.PI)a+=2*Math.PI;if(Math.abs(a)>1.12||d<.1)return;let sx=W/2+Math.tan(a)*W*.7;if(sx<0||sx>=W||depth[Math.floor(sx)]<d*.92)return;ctx.font=Math.min(180,115/d)*size+'px serif';ctx.textAlign='center';ctx.textBaseline='middle';let h=Math.min(220,155/d)*size,w=h*.55;ctx.save();ctx.translate(sx,H/2);if(emoji==='🚪'||emoji==='🗄️'){let g=ctx.createLinearGradient(-w/2,0,w/2,0);g.addColorStop(0,'#24150e');g.addColorStop(.45,'#805333');g.addColorStop(1,'#392218');ctx.fillStyle=g;ctx.fillRect(-w/2,-h/2,w,h);ctx.strokeStyle='#a0784e';ctx.lineWidth=2;ctx.strokeRect(-w*.39,-h*.43,w*.78,h*.86);for(let j=0;j<20;j++){let xx=-w*.46+j*w*.047;ctx.strokeStyle=j%2?'#ffffff12':'#160c0855';ctx.beginPath();ctx.moveTo(xx,-h*.48);ctx.lineTo(xx+Math.sin(j)*w*.025,h*.48);ctx.stroke()}ctx.strokeStyle='#b48a60';ctx.strokeRect(-w*.32,-h*.38,w*.64,h*.35);ctx.strokeRect(-w*.32,h*.04,w*.64,h*.35);ctx.fillStyle='#c9a54c';ctx.beginPath();ctx.arc(w*.32,0,Math.max(2,w*.055),0,Math.PI*2);ctx.fill()}else if(emoji==='🔑'){ctx.strokeStyle='#e7bb55';ctx.lineWidth=Math.max(2,h*.08);ctx.beginPath();ctx.arc(-w*.22,0,w*.23,0,Math.PI*2);ctx.moveTo(0,0);ctx.lineTo(w*.65,0);ctx.lineTo(w*.65,h*.13);ctx.moveTo(w*.4,0);ctx.lineTo(w*.4,h*.1);ctx.stroke()}else{ctx.fillStyle='#08090c';ctx.beginPath();ctx.ellipse(0,h*.15,w*.45,h*.46,0,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.ellipse(0,-h*.32,w*.36,h*.22,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#ff3928';ctx.shadowColor='#ff2110';ctx.shadowBlur=8;for(let i of [-1,1]){ctx.beginPath();ctx.arc(i*w*.13,-h*.34,Math.max(2,w*.06),0,Math.PI*2);ctx.fill()}}ctx.restore()}
  keys.forEach(k=>{if(!k.got)sprite(k.x,k.y,'🔑',.75)});closets.forEach(o=>sprite(o.x,o.y,'🗄️',1.2));sprite(door.x,door.y,'🚪',1.4);if(!hidden)sprite(monster.x,monster.y,'👁️',1.8);
  let light=ctx.createRadialGradient(W/2,H/2,35,W/2,H/2,W*.59);light.addColorStop(0,'rgba(255,215,145,.13)');light.addColorStop(.4,'rgba(0,0,0,.03)');light.addColorStop(1,'rgba(0,0,0,.94)');ctx.fillStyle=light;ctx.fillRect(0,0,W,H);
