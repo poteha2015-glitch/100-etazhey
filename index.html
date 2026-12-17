@@ -61,17 +61,24 @@ function action(){
  }
  say('Подойди ближе к шкафу или двери.');
 }
+function route(a,b){let sx=Math.floor(a.x),sy=Math.floor(a.y),tx=Math.floor(b.x),ty=Math.floor(b.y),q=[[sx,sy,[]]],seen=new Set([sx+','+sy]);for(let i=0;i<q.length;i++){let [x,y,path]=q[i];if(x===tx&&y===ty)return path;for(let [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){let nx=x+dx,ny=y+dy,k=nx+','+ny;if(!seen.has(k)&&!wall(nx+.5,ny+.5)){seen.add(k);q.push([nx,ny,[...path,{x:nx+.5,y:ny+.5}]])}}}return []}
 function update(dt){
- if(!active||dead||hidden)return;
+ if(!active||dead)return;
  const left=Object.values(touches).find(t=>t.side==='left');
  const right=Object.values(touches).find(t=>t.side==='right');
  if(left){let dx=left.x-left.sx,dy=left.y-left.sy,len=Math.hypot(dx,dy),mag=Math.min(1,len/48),f=-dy/Math.max(1,len)*mag,s=dx/Math.max(1,len)*mag,sp=2.5*dt;move((Math.cos(angle)*f-Math.sin(angle)*s)*sp,(Math.sin(angle)*f+Math.cos(angle)*s)*sp)}
- if(right){angle+=right.dx*.004;right.dx=0;}
+ if(right&&!hidden){angle+=right.dx*.004;right.dx=0;}
  let d=distance(p,monster);
- if(d<6)monster.alert=Math.min(1,monster.alert+dt*.7);else monster.alert=Math.max(0,monster.alert-dt*.3);
- let speed=(monster.alert>.1?1.15:.58)+floor*.035;
- if(monster.alert>.1){let a=Math.atan2(p.y-monster.y,p.x-monster.x),dx=Math.cos(a)*speed*dt,dy=Math.sin(a)*speed*dt;if(!wall(monster.x+dx,monster.y))monster.x+=dx;if(!wall(monster.x,monster.y+dy))monster.y+=dy}
- else{monster.dir+=Math.sin(performance.now()/1500)*dt*.6;let dx=Math.cos(monster.dir)*speed*dt,dy=Math.sin(monster.dir)*speed*dt;if(wall(monster.x+dx,monster.y)||wall(monster.x,monster.y+dy))monster.dir+=2;else{monster.x+=dx;monster.y+=dy}}
+ if(wall(monster.x,monster.y)){monster.x=9.5;monster.y=1.5}
+ let visible=!hidden&&d<Math.min(8,4.5+floor*.12);
+ if(visible){for(let t=.15;t<d;t+=.2){if(wall(monster.x+(p.x-monster.x)*t/d,monster.y+(p.y-monster.y)*t/d)){visible=false;break}}}
+ if(visible||(!hidden&&left&&d<3.2)){monster.memory={x:p.x,y:p.y};monster.alert=6}
+ else monster.alert=Math.max(0,monster.alert-dt);
+ monster.timer=(monster.timer||0)-dt;
+ if(monster.timer<=0){monster.timer=.25;if(monster.alert>0&&monster.memory){monster.path=route(monster,monster.memory);if(!monster.path.length&&!hidden&&visible)monster.path=[{x:p.x,y:p.y}]}else if(!monster.path?.length){let cells=[];map.forEach((row,y)=>row.forEach((v,x)=>{if(v===0)cells.push({x:x+.5,y:y+.5})}));monster.path=route(monster,cells[Math.floor(Math.random()*cells.length)])}}
+ let target=monster.path?.[0];if(target){let dx=target.x-monster.x,dy=target.y-monster.y,len=Math.hypot(dx,dy),speed=Math.min(2.25,(monster.alert>0?1.65:1.05)+floor*.025),step=Math.min(len,speed*dt);if(len>.001){monster.x+=dx/len*step;monster.y+=dy/len*step}if(len<.08)monster.path.shift()}
+ d=distance(p,monster);
+ if(hidden)return;
  keys.forEach(k=>{if(!k.got&&distance(p,k)<.65){k.got=true;found++;$('#keys').textContent='🔑 '+found+'/3';say('Ключ найден! '+found+'/3')}});
  if(d<.58){dead=true;active=false;$('#cover').style.display='flex';$('#cover').innerHTML='<div style="font-size:52px">👁️</div><h1>ТЕБЯ НАШЛИ</h1><p>Шорох поймал тебя. Попробуй пройти этаж ещё раз.</p><button id="start">ПОВТОРИТЬ ЭТАЖ</button>';$('#start').onclick=()=>{setup();active=true;$('#cover').style.display='none'};}
 }
