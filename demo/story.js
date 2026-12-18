@@ -1,5 +1,9 @@
 /** The demo's story is independent of rendering, input and browser storage. */
 export const CLUES = Object.freeze([
+  Object.freeze({"id":"note1","title":"Запись №1 — Повтор","text":"Если утро повторится, проверь пакет у двери. Я уже выносил его. Часы снова показывают 07:12."}),
+  Object.freeze({"id":"note2","title":"Запись №2 — Тишина","text":"В отеле шаги слышны издалека. Двигайся тихо. Предохранитель я видел в западном коридоре, возле лампы."}),
+  Object.freeze({"id":"note3","title":"Запись №3 — Лифт","text":"Предохранитель нужен щитку у лифта. Одного света мало: ищи фотографию на тумбе в восточной части этажа."}),
+  Object.freeze({"id":"note4","title":"Запись №4 — Дом","text":"Если лифт вернёт тебя домой, сравни рисунок на косяке с фотографией. Кто оставил первую запись? Почерк кажется знакомым."}),
   Object.freeze({
     id: 'earlymark',
     title: 'Дом без стены',
@@ -134,6 +138,8 @@ function inventory(state) {
   return items;
 }
 
+const NOTES = [{"id":"note1","title":"Запись №1 — Повтор","text":"Если утро повторится, проверь пакет у двери. Я уже выносил его. Часы снова показывают 07:12.","scene":"morning","x":12,"y":7},{"id":"note2","title":"Запись №2 — Тишина","text":"В отеле шаги слышны издалека. Двигайся тихо. Предохранитель я видел в западном коридоре, возле лампы.","scene":"hotel","x":2,"y":1},{"id":"note3","title":"Запись №3 — Лифт","text":"Предохранитель нужен щитку у лифта. Одного света мало: ищи фотографию на тумбе в восточной части этажа.","scene":"hotel","x":6,"y":5},{"id":"note4","title":"Запись №4 — Дом","text":"Если лифт вернёт тебя домой, сравни рисунок на косяке с фотографией. Кто оставил первую запись? Почерк кажется знакомым.","scene":"hotel","x":16,"y":11}];
+function noteObjects(state){return NOTES.filter(n=>n.scene===state.scene).map(n=>object(n.id,'note',n.x,n.y,'Прочитать '+n.title));}
 function apartmentObjects(state) {
   const f = state.flags;
   const returning = state.scene === 'return';
@@ -170,7 +176,7 @@ export function getWorld(state) {
       ...common, map: [...APARTMENT],
       spawn: f.loopStarted ? { x: 12.5, y: 7.5, angle: Math.PI / 3 } : { x: 3.5, y: 2.5, angle: 0.25 },
       theme: 'morning', title: 'Обычное утро', subtitle: 'Квартира 41 · 07:12',
-      objective, objects: apartmentObjects(state),
+      objective, objects: [...apartmentObjects(state), ...noteObjects(state)],
     };
   }
   if (state.scene === 'landing') {
@@ -203,6 +209,7 @@ export function getWorld(state) {
         object('fuse', 'fuse', 5, 5, 'Взять предохранитель', true, !f.fuseTaken),
         object('photo', 'photo', 15, 11, 'Осмотреть фотографию', true, !f.photoFound),
         object('maintenance', 'note', 17, 15, 'Прочитать записку технику'),
+        ...noteObjects(state),
         object('hotelmark', 'sigil', 5, 3, 'Осмотреть знакомую отметку'),
         object('lamp-west', 'lamp', 3, 5, 'Жёлтый свет', false),
         object('lamp-east', 'lamp', 15, 9, 'Дрожащий свет', false),
@@ -236,6 +243,8 @@ export function interact(input, id) {
   const target = getWorld(state).objects.find((item) => item.id === id && item.interactive && item.active !== false);
   if (!target || state.completed) return result;
   result.cue = 'interact';
+  const note=NOTES.find(n=>n.id===id);
+  if(note){if(!state.clues.includes(id))state.clues.push(id);result.cue='clue';result.dialog=dialogue('Записи неизвестного игрока',note.title,note.text);return result;}
 
   if ((id === 'sigil' && state.scene === 'morning') || id === 'hotelmark') {
     discover(state, 'earlymark', 'sigilExamined');
