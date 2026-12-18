@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#10130f">
+  <meta name="description" content="100 этажей. Сюжетная демоверсия психологического хоррора: обычное утро, знакомый коридор и воспоминание, которого у тебя не было.">
+  <title>100 этажей — Обычное утро</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main id="game" aria-label="100 этажей. Сюжетная демоверсия">
+    <canvas id="scene" aria-label="Вид от первого лица"></canvas>
+    <div class="film-grain" aria-hidden="true"></div>
+    <div id="shade" class="shade" aria-hidden="true"></div>
+
+    <section id="menu" class="menu-screen">
+      <header class="menu-header"><span class="brand-mark" aria-hidden="true">⌂</span><span>АРХИВ ВОСПОМИНАНИЙ</span><span class="edition">СЮЖЕТНАЯ ДЕМОВЕРСИЯ · 01</span></header>
+      <div class="menu-content">
+        <p class="eyebrow">ПСИХОЛОГИЧЕСКИЙ ХОРРОР</p>
+        <h1>100<span>ЭТАЖЕЙ</span></h1>
+        <p class="tagline">Некоторые места<br>помнят тебя лучше, чем ты их.</p>
+        <div class="menu-actions">
+          <button id="start" class="primary">Начать историю <span>ГЛАВА 01</span></button>
+          <button id="continue" class="secondary" hidden>Продолжить запись</button>
+        </div>
+        <p class="chapter-caption">ОБЫЧНОЕ УТРО <span>·</span> ОДИНОЧНАЯ ИГРА</p>
+      </div>
+      <aside class="menu-note" aria-hidden="true"><div class="house-glyph"><svg viewBox="0 0 90 100"><path d="M12 86V43L45 12 78 43M78 86H54V58H34V86H12"/></svg></div><p>ТЫ УЖЕ<br>БЫЛ ЗДЕСЬ.</p></aside>
+      <footer class="menu-footer"><span id="menu-controls">WASD — движение · мышь / ← → — обзор · E — действие</span><a href="../">Режим «100 этажей»</a></footer>
+    </section>
+
+    <div id="hud" hidden>
+      <header class="hud-top">
+        <div class="location"><p class="eyebrow" id="scene-subtitle"></p><h2 id="scene-title"></h2></div>
+        <nav class="hud-actions" aria-label="Управление"><button id="journal-button" title="Журнал (J)">Журнал <span id="clue-count">0</span></button><button id="pause-button" aria-label="Пауза" title="Пауза (Esc)">Ⅱ</button></nav>
+      </header>
+      <span class="crosshair" aria-hidden="true"></span>
+      <button id="interact" class="interact" hidden><kbd>E</kbd><span id="target-label"></span></button>
+      <div class="hud-bottom"><div class="objective"><span class="eyebrow">СЕЙЧАС</span><p id="objective"></p></div><div id="inventory" class="inventory" aria-label="С собой"></div></div>
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+      <p class="desktop-help">WASD · E действие · SHIFT тихий шаг · J журнал</p>
+      <div id="touch-controls" class="touch-controls"><div id="joystick" class="joystick" aria-label="Движение"><i id="stick"></i></div><button id="touch-sneak" aria-pressed="false">Тихо</button><button id="touch-act" aria-label="Взаимодействовать">Действие</button><span class="look-hint">Обзор — справа</span></div>
+    </div>
+
+    <section id="dialog" class="modal-layer" role="dialog" aria-modal="true" aria-labelledby="dialog-title" hidden>
+      <article class="dialog-card"><div class="paper-edge"></div><p id="dialog-eyebrow" class="eyebrow"></p><h2 id="dialog-title"></h2><p id="dialog-text"></p><footer><span id="dialog-page"></span><button id="dialog-next" class="primary small">Продолжить</button></footer></article>
+    </section>
+
+    <section id="pause" class="modal-layer pause-layer" role="dialog" aria-modal="true" aria-labelledby="pause-title" hidden>
+      <article class="pause-card"><p class="eyebrow">100 ЭТАЖЕЙ</p><h2 id="pause-title">Пауза</h2><button id="resume" class="primary">Вернуться</button>
+        <div class="settings"><label><span>Звук</span><input id="sound" type="checkbox" checked></label><label><span>Мягкий свет и неподвижная камера</span><input id="calm" type="checkbox"></label><label for="sensitivity">Чувствительность обзора</label><input id="sensitivity" type="range" min="1" max="10" value="5"></div>
+        <p class="controls-copy">WASD — ходить. Мышь с зажатой кнопкой или стрелки — осматриваться. E — взаимодействовать. Shift — идти тише. J — журнал. Esc — пауза.</p><button id="back-menu" class="secondary">В главное меню</button><p class="save-note">Прогресс сохраняется после важных действий на этом устройстве.</p>
+      </article>
+    </section>
+
+    <section id="journal" class="modal-layer" role="dialog" aria-modal="true" aria-labelledby="journal-title" hidden>
+      <article class="journal-card"><header><div><p class="eyebrow">ЛИЧНЫЕ НАБЛЮДЕНИЯ</p><h2 id="journal-title">Что я помню</h2></div><button id="journal-close" class="icon-close" aria-label="Закрыть журнал">×</button></header><div id="journal-list"></div></article>
+    </section>
+
+    <section id="ending" class="ending-screen" hidden><div><p class="eyebrow">КОНЕЦ ПЕРВОЙ ЗАПИСИ</p><h2>Ты уже оставлял<br>себе дорогу.</h2><p>В этом доме появился первый вопрос.<br>Ответ остался на другом этаже.</p><p id="ending-clues" class="chapter-caption"></p><button id="ending-journal" class="primary">Открыть журнал</button><button id="restart" class="secondary">Начать заново</button><a href="../">Вернуться в «100 этажей»</a><p class="save-note">Это конец сюжетной демоверсии. История продолжается.</p></div></section>
+    <div id="fatal" class="fatal" role="alert" hidden><h2>Не удалось открыть главу</h2><p>Обнови страницу. Если ошибка повторится, попробуй другой современный браузер.</p><button onclick="location.reload()" class="primary">Перезагрузить</button><a href="../">Вернуться к игре</a></div>
+    <noscript><div class="fatal"><h2>Для игры нужен JavaScript</h2><p>Включи JavaScript в браузере и обнови страницу.</p></div></noscript>
+  </main>
+  <script type="module" src="./game.js"></script>
+</body>
+</html>
