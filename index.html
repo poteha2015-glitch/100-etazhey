@@ -73,7 +73,7 @@ function action(){
  if(!active)return;
  if(hidden){hidden=false;p.x+=Math.cos(angle)*.35;p.y+=Math.sin(angle)*.35;say('Ты вышел из шкафа.');return}
  let closet=closets.find(o=>distance(p,o)<1.35);
- if(closet){hidden=true;say('Ты спрятался. Не выходи, пока Шорох рядом!');return}
+ if(closet){hidden=true;monster.hideWait=0;monster.path=[];say('Ты спрятался. Не выходи, пока Шорох рядом!');return}
  if(distance(p,door)<1.6){
   if(found<3){say('Нужно ещё '+(3-found)+' ключа!');return}
   if(peer&&!host&&floor<100){links.forEach(c=>send(c,{t:'next'}));return}if(floor===100){active=false;$('#cover').style.display='flex';$('#cover').innerHTML='<h1>ПОБЕДА!</h1><p>Ты прошёл все 100 этажей.</p>';return}floor++;setup();others={};if(peer&&host)broadcast(state());say('Этаж '+floor+'. Здесь опаснее...');return
@@ -94,6 +94,7 @@ function update(dt){
  if(visible){for(let t=.15;t<d;t+=.2){if(wall(monster.x+(p.x-monster.x)*t/d,monster.y+(p.y-monster.y)*t/d)){visible=false;break}}}
  if(visible||(!hidden&&left&&d<3.2)){monster.memory={x:p.x,y:p.y};monster.alert=6}
  else monster.alert=Math.max(0,monster.alert-dt);
+ if(hidden){monster.hideWait=(monster.hideWait||0)+dt;if(monster.hideWait>=3&&monster.hideWait-dt<3){monster.alert=0;monster.memory=null;monster.path=[];let best=[];map.forEach((row,y)=>row.forEach((v,x)=>{if(v===0&&distance(p,{x:x+.5,y:y+.5})>5){let path=route(monster,{x:x+.5,y:y+.5});if(path.length>best.length)best=path}}));monster.path=best;monster.timer=.25}}else monster.hideWait=0;
  monster.timer=(monster.timer||0)-dt;
  if(monster.timer<=0){monster.timer=.25;if(monster.alert>0&&monster.memory){monster.path=route(monster,monster.memory);if(!monster.path.length&&!hidden&&visible)monster.path=[{x:p.x,y:p.y}]}else if(!monster.path?.length){let cells=[];map.forEach((row,y)=>row.forEach((v,x)=>{if(v===0)cells.push({x:x+.5,y:y+.5})}));monster.path=route(monster,cells[Math.floor(Math.random()*cells.length)])}}
  let target=monster.path?.[0];if(target){let dx=target.x-monster.x,dy=target.y-monster.y,len=Math.hypot(dx,dy),speed=Math.min(2.25,(monster.alert>0?1.65:1.05)+floor*.025),step=Math.min(len,speed*dt);if(len>.001){monster.x+=dx/len*step;monster.y+=dy/len*step}if(len<.08)monster.path.shift()}
@@ -129,7 +130,7 @@ game.addEventListener('pointermove',e=>{let t=touches[e.pointerId];if(!t)return;
 ['pointerup','pointercancel'].forEach(ev=>game.addEventListener(ev,e=>delete touches[e.pointerId]));
 $('#act').addEventListener('pointerdown',e=>{e.preventDefault();action()});
 const cover=$('#cover');
-function mainMenu(){cover.classList.add('lobby');cover.style.display='flex';cover.innerHTML='<h1>100 ЭТАЖЕЙ</h1><div class="subtitle">НЕ ОГЛЯДЫВАЙСЯ · V18</div><div class="menu"><button class="primary" id="start">ИГРАТЬ</button><button id="createMenu">СОЗДАТЬ КОМНАТУ</button><button id="joinMenu">ПРИСОЕДИНИТЬСЯ</button></div><p>Одиночная игра или до 4 друзей в комнате</p>';$('#start').onclick=async()=>{floor=1;setup();active=true;cover.classList.remove('lobby');cover.style.display='none';try{if(!document.fullscreenElement)await game.requestFullscreen();if(screen.orientation?.lock)await screen.orientation.lock('landscape')}catch(e){}};$('#createMenu').onclick=()=>roomMenu(true);$('#joinMenu').onclick=()=>roomMenu(false)}
+function mainMenu(){cover.classList.add('lobby');cover.style.display='flex';cover.innerHTML='<h1>100 ЭТАЖЕЙ</h1><div class="subtitle">НЕ ОГЛЯДЫВАЙСЯ · V19</div><div class="menu"><button class="primary" id="start">ИГРАТЬ</button><button id="createMenu">СОЗДАТЬ КОМНАТУ</button><button id="joinMenu">ПРИСОЕДИНИТЬСЯ</button></div><p>Одиночная игра или до 4 друзей в комнате</p>';$('#start').onclick=async()=>{floor=1;setup();active=true;cover.classList.remove('lobby');cover.style.display='none';try{if(!document.fullscreenElement)await game.requestFullscreen();if(screen.orientation?.lock)await screen.orientation.lock('landscape')}catch(e){}};$('#createMenu').onclick=()=>roomMenu(true);$('#joinMenu').onclick=()=>roomMenu(false)}
 function roomMenu(create){cover.innerHTML='<h1 style="font-size:30px!important">'+(create?'ТВОЯ КОМНАТА':'ВХОД В КОМНАТУ')+'</h1><div class="subtitle">СОВМЕСТНАЯ ИГРА</div><div class="menu">'+(create?'<p>Отправь код друзьям</p>':'<input id="roomcode" inputmode="numeric" maxlength="6" placeholder="000000"><button class="primary" id="join">ПОДКЛЮЧИТЬСЯ</button>')+'<div id="netstatus" aria-live="polite"></div><button class="primary" id="netstart" style="display:none">ИГРАТЬ ВМЕСТЕ</button><button id="back">НАЗАД</button></div>';$('#back').onclick=()=>{let old=peer;peer=null;links=[];others={};if(old)old.destroy();mainMenu()};$('#netstart').onclick=()=>{begin();broadcast({t:'start',world:state()})};if(create)connectRoom(true);else $('#join').onclick=()=>connectRoom(false)}
 mainMenu();setup();requestAnimationFrame(frame);
 })();
