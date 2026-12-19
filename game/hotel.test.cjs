@@ -1,0 +1,255 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const H = require('./hotel.js');
+
+function setup(floor = 1, coop = false) {
+  const w = H.create(floor, coop);
+  H.join(w, 'one');
+  if (coop) H.join(w, 'two');
+  return { w, p: w.players.one, q: w.players.two };
+}
+function earned(w, award, player) {
+  return w.events.some((e) => e.award === award && e.to === player?.slot);
+}
+function moveTo(w, point) {
+  const p = w.players.one;
+  for (const waypoint of H.route(w, p, point)) {
+    for (let i = 0; i < 30 && H.distance(p, waypoint) > 0.05; i++) {
+      const d = H.distance(p, waypoint);
+      H.tick(w, { one: { x: (waypoint.x - p.x) / d, y: (waypoint.y - p.y) / d, sneak: true } }, 0.05);
+    }
+    assert.ok(
+      H.distance(p, waypoint) < 0.07,
+      'blocked on floor ' + w.floor + ' at ' + JSON.stringify(waypoint),
+    );
+  }
+}
+
+test('every floor can be completed using movement, keys and the exit', () => {
+  for (let floor = 1; floor <= 100; floor++) {
+    const { w, p } = setup(floor);
+    assert.equal(new Set(w.grid.map((r) => r.length)).size, 1);
+    assert.equal(w.keys.length, 3);
+    assert.equal(H.route(w, p, w.batteries[0]).length, 0);
+    for (const item of [
+      ...w.closets,
+      ...w.monsters,
+      ...w.keys,
+      w.door,
+      ...w.panels,
+      ...w.batteries.slice(1),
+    ]) {
+      assert.ok(H.route(w, p, item).length, 'inaccessible item on ' + floor);
+    }
+    if (floor === 13) {
+      for (let i = 0; i < 3; i++) {
+        assert.deepEqual(H.activeKeys(w), [w.keys[i]]);
+        moveTo(w, w.keys[i]);
+        if (i === 2) break;
+        moveTo(w, { x: 15.5, y: p.y });
+        for (let n = 0; n < 20 && w.loop === i; n++) H.tick(w, { one: { x: 1, y: 0, sneak: true } }, 0.05);
+        assert.equal(w.loop, i + 1);
+      }
+    } else {
+      for (const k of w.keys) if (!k.got) moveTo(w, k);
+    }
+    assert.equal(H.count(w), 3);
+    assert.ok(earned(w, 'keys'));
+    moveTo(w, w.door);
+    H.act(w, p, 'use');
+    assert.equal(w.phase, floor === 100 ? 'won' : 'next', 'floor ' + floor);
+    if (H.special[floor] || floor === 100) assert.ok(earned(w, String(floor)));
+  }
+});
+
+test('the 13th floor loops until the current key is found, even for two runners', () => {
+  const { w, p, q } = setup(13, true);
+  p.x = q.x = 16.48;
+  const forward = { x: 1, y: 0 };
+  H.tick(w, { one: forward, two: forward }, 0.05);
+  assert.equal(w.loop, 0);
+  assert.ok(p.x < 2 && q.x < 2);
+  Object.assign(q, w.keys[0]);
+  H.tick(w, {}, 0.01);
+  assert.equal(H.count(w), 1);
+  assert.equal(H.activeKeys(w).length, 0);
+  p.x = q.x = 16.48;
+  H.tick(w, { one: forward, two: forward }, 0.05);
+  assert.equal(w.loop, 1);
+  assert.deepEqual(H.activeKeys(w), [w.keys[1]]);
+});
+
+test('aiming at the house opens both panels and a route to the hidden battery', () => {
+  for (let floor = 1; floor <= 100; floor++) {
+    const { w, p } = setup(floor);
+    Object.assign(p, w.panels[0], { lamp: false, angle: -Math.PI / 2 });
+    H.act(w, p, 'use');
+    assert.equal(w.open, false);
+    H.act(w, p, 'lamp');
+    p.angle = Math.PI / 2;
+    assert.notEqual(H.actionTarget(w, p)?.type, 'secret');
+    p.angle = -Math.PI / 2;
+    H.act(w, p, 'use');
+    assert.equal(w.open, true);
+    assert.ok(earned(w, 'secret', p));
+    for (const panel of w.panels) {
+      assert.ok(H.route(w, panel, w.batteries[0]).length);
+      assert.equal(H.wall(w, panel.x, 3.5), false);
+    }
+  }
+});
+
+test('flashlight runs out, recharges in the dark and consumes a battery only once', () => {
+  const { w, p } = setup(66);
+  assert.equal(p.lamp, true);
+  p.charge = 0.03;
+  H.tick(w, {}, 0.05);
+  assert.equal(p.lamp, false);
+  assert.equal(p.charge, 0);
+  H.act(w, p, 'lamp');
+  assert.equal(p.lamp, false);
+  for (let i = 0; i < 80; i++) H.tick(w, { one: { sneak: true } }, 0.05);
+  H.act(w, p, 'lamp');
+  assert.equal(p.lamp, true);
+  Object.assign(p, w.batteries[1]);
+  H.tick(w, {}, 0.01);
+  assert.equal(p.charge, 100);
+  assert.ok(w.batteries[1].got);
+  p.charge = 42;
+  H.tick(w, {}, 0.01);
+  assert.ok(p.charge < 42);
+});
+
+test('a guest spawns a mimic that copies another slot until exposed by the beam', () => {
+  const { w, p } = setup();
+  assert.equal(w.monsters.length, 1);
+  H.join(w, 'two');
+  const m = w.monsters.find((m) => m.kind === H.twinKind);
+  w.players.two.x = 10;
+  Object.assign(m, { x: 4, y: 4.5 });
+  H.tick(w, {}, 0.03);
+  assert.equal(m.copy, w.players.two.slot);
+  assert.equal(m.reveal, 0);
+  p.lamp = true;
+  p.angle = Math.PI;
+  H.tick(w, {}, 0.03);
+  assert.equal(m.reveal, 0);
+  p.angle = 0;
+  H.tick(w, {}, 0.03);
+  assert.ok(m.reveal > 0);
+  assert.ok(earned(w, 'twin', p));
+  const x = m.x,
+    y = m.y;
+  H.tick(w, {}, 0.03);
+  assert.equal(m.x, x);
+  assert.equal(m.y, y);
+  H.leave(w, 'two');
+  assert.equal(w.monsters.length, 1);
+  assert.deepEqual(
+    setup(99).w.monsters.map((m) => m.kind),
+    [1, 2, 3, 4, H.twinKind],
+  );
+  assert.ok(setup(41).w.monsters.some((m) => m.kind === H.twinKind));
+});
+
+test('caught friends cannot move or collect keys and must be rescued nearby before leaving', () => {
+  const { w, p, q } = setup(1, true);
+  p.shield = 0;
+  Object.assign(w.monsters[1], { x: p.x, y: p.y });
+  H.tick(w, {}, 0.02);
+  assert.ok(p.caught);
+  assert.equal(w.phase, 'playing');
+  const pos = p.x;
+  H.tick(w, { one: { x: 1, y: 0 } }, 0.05);
+  assert.equal(p.x, pos);
+  Object.assign(p, w.keys[0]);
+  H.tick(w, {}, 0.01);
+  assert.equal(H.count(w), 0);
+  w.keys.forEach((k) => (k.got = true));
+  Object.assign(q, w.door);
+  H.act(w, q, 'use');
+  assert.equal(w.phase, 'playing');
+  assert.ok(p.caught);
+  Object.assign(q, { x: p.x - 0.75, y: p.y });
+  H.act(w, q, 'use');
+  assert.ok(!p.caught && p.shield > 0 && q.shield > 0);
+  assert.ok(earned(w, 'rescue', q));
+  Object.assign(q, w.door);
+  H.act(w, q, 'use');
+  assert.equal(w.phase, 'next');
+});
+
+test('a solo loss, full team capture and a last survivor disconnect all have exits', () => {
+  for (const coop of [false, true]) {
+    const { w, p, q } = setup(1, coop);
+    p.shield = 0;
+    if (q) q.shield = 0;
+    Object.assign(w.monsters[0], { x: p.x, y: p.y });
+    H.tick(w, {}, 0.02);
+    assert.equal(w.phase, coop ? 'retry' : 'lost');
+  }
+  const { w, p } = setup(1, true);
+  p.caught = true;
+  H.leave(w, 'two');
+  H.tick(w, {}, 0.02);
+  assert.equal(w.phase, 'retry');
+});
+
+test('anomalies expire, fake keys do not count and blackout never repeats on 66', () => {
+  const { w, p } = setup(66);
+  w.lastAnomaly = 'rift';
+  w.nextAnomaly = 0;
+  H.tick(w, {}, 0.01);
+  assert.equal(w.anomaly.kind, 'mirage');
+  const fake = w.anomaly.keys[0];
+  Object.assign(p, fake);
+  H.tick(w, {}, 0.01);
+  assert.ok(fake.got);
+  assert.equal(H.count(w), 0);
+  w.time = w.anomaly.end;
+  H.tick(w, {}, 0.01);
+  assert.equal(w.anomaly, null);
+  assert.ok(earned(w, 'anomaly', p));
+  w.nextAnomaly = 0;
+  H.tick(w, {}, 0.01);
+  assert.equal(w.anomaly.kind, 'rift');
+});
+
+test('closets protect their occupants and rescuers cannot reach through walls', () => {
+  const { w, p, q } = setup(1, true);
+  Object.assign(p, w.closets[0]);
+  H.act(w, p, 'use');
+  assert.equal(p.hidden, true);
+  Object.assign(w.monsters[0], { x: p.x, y: p.y });
+  p.shield = 0;
+  H.tick(w, { one: { x: 1, y: 0 } }, 0.03);
+  assert.equal(p.caught, false);
+  assert.equal(p.x, w.closets[0].x);
+  H.act(w, p, 'use');
+  assert.equal(p.hidden, false);
+  // A solid wall one tile thick lies between these two walkable tiles.
+  Object.assign(p, { x: 4.15, y: 5.86, caught: true });
+  Object.assign(q, { x: 4.15, y: 7.14 });
+  assert.ok(H.distance(p, q) < 1.55);
+  assert.equal(H.linesClear(w, p, q), false);
+  H.act(w, q, 'use');
+  assert.ok(p.caught);
+});
+
+test('players share pickups and exactly one mimic stays until the last guest leaves', () => {
+  const { w, p, q } = setup(13, true);
+  H.join(w, 'three');
+  H.join(w, 'four');
+  H.join(w, 'overflow');
+  assert.equal(Object.keys(w.players).length, 4);
+  assert.equal(w.monsters.filter((m) => m.kind === H.twinKind).length, 1);
+  Object.assign(p, w.keys[0]);
+  Object.assign(q, w.keys[0]);
+  H.tick(w, {}, 0.01);
+  assert.equal(H.count(w), 1);
+  H.leave(w, 'two');
+  H.leave(w, 'three');
+  assert.equal(w.monsters.filter((m) => m.kind === H.twinKind).length, 1);
+  H.leave(w, 'four');
+  assert.equal(w.monsters.filter((m) => m.kind === H.twinKind).length, 0);
+});
