@@ -1,3 +1,248 @@
+// The same artwork is used on the floor and in the bestiary.
+const shadows = new Image(),
+  firstShadow = new Image();
+shadows.src = './game/shadows.png';
+firstShadow.src = './game/first-shadow.png';
+function drawShadow(ctx, kind, h) {
+  const atlas = kind === 5 ? firstShadow : shadows;
+  if (!atlas.naturalWidth) {
+    // Keep an enemy visible even before its image finishes loading.
+    ctx.fillStyle = '#160f17';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, h * 0.27, h * 0.46, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#f8b364';
+    ctx.fillRect(-h * 0.08, -h * 0.23, h * 0.16, h * 0.028);
+    return;
+  }
+  const [x, y, width, height] = [
+    [110, 0, 426, 624],
+    [666, 25, 553, 602],
+    [4, 645, 606, 580],
+    [627, 628, 620, 562],
+    [0, 0, 1024, 1536],
+  ][kind - 1];
+  const w = (h * width) / height;
+  ctx.drawImage(atlas, x, y, width, height, -w / 2, -h / 2, w, h);
+}
+
+function drawAvatar(ctx, id, slot, reveal, caught) {
+  const outfit = Gear.skins.find((v) => v.id === id);
+  const color = caught ? '#e56b52' : reveal ? '#461729' : outfit?.color || Hotel.colors[slot - 1];
+  const trim = outfit?.trim || '#e3f0ef';
+  const box = (fill, ...args) => {
+    ctx.fillStyle = fill;
+    ctx.fillRect(...args);
+  };
+  const polygon = (fill, points) => {
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.closePath();
+    ctx.fill();
+  };
+  if (caught) {
+    ctx.translate(0, 0.22);
+    ctx.scale(1, 0.56);
+  }
+  for (const x of [-0.135, 0.015]) {
+    box('#26202a', x, 0.04, 0.12, 0.43);
+    box('#0e0e14', x - 0.012, 0.42, 0.144, 0.08);
+  }
+  box(color, -0.155, -0.255, 0.31, 0.392);
+  for (const x of [-0.229, 0.151]) {
+    box(color, x, -0.222, 0.078, 0.356);
+    box(trim, x, 0.084, 0.078, 0.022);
+    box('#281e21', x, 0.134, 0.078, 0.065);
+  }
+  if (id === 'night' || id === 'scout') {
+    polygon(color, [
+      [-0.215, -0.25],
+      [-0.17, -0.455],
+      [0, -0.565],
+      [0.17, -0.455],
+      [0.215, -0.25],
+      [0.304, 0.32],
+      [0.105, 0.18],
+      [-0.105, 0.18],
+      [-0.304, 0.32],
+    ]);
+    polygon('#100e1955', [
+      [-0.22, -0.23],
+      [-0.11, 0.16],
+      [-0.3, 0.32],
+    ]);
+    polygon('#100e1955', [
+      [0.22, -0.23],
+      [0.11, 0.16],
+      [0.3, 0.32],
+    ]);
+  }
+  ctx.fillStyle = reveal ? '#130d1c' : '#d6a784';
+  ctx.beginPath();
+  ctx.arc(0, -0.348, 0.124, 0, Math.PI * 2);
+  ctx.fill();
+  for (const x of [-0.074, 0.039]) box(reveal ? '#ff3e37' : '#241821', x, -0.36, 0.035, 0.038);
+  box('#372631', -0.12, -0.462, 0.24, 0.062);
+  polygon(trim, [
+    [-0.13, -0.253],
+    [0, -0.125],
+    [0.13, -0.253],
+  ]);
+  polygon(color, [
+    [-0.103, -0.264],
+    [0, -0.169],
+    [0.103, -0.264],
+  ]);
+  box('#100e1929', 0, -0.25, 0.151, 0.386);
+  if (id === 'porter') {
+    box(color, -0.145, -0.521, 0.29, 0.102);
+    box(trim, -0.145, -0.45, 0.29, 0.018);
+    box('#1a1316', -0.16, -0.418, 0.32, 0.022);
+    for (const x of [-0.06, 0.04]) for (let i = 0; i < 3; i++) box(trim, x, -0.096 + 0.072 * i, 0.025, 0.025);
+  }
+  if (id === 'scout') {
+    polygon('#614530', [
+      [-0.155, -0.24],
+      [-0.125, -0.24],
+      [0.14, 0.11],
+      [0.09, 0.11],
+    ]);
+    box('#a47546', 0.015, 0.035, 0.161, 0.127);
+    box(trim, 0.078, 0.052, 0.034, 0.033);
+  }
+  if (id === 'royal') {
+    polygon(trim, [
+      [-0.136, -0.427],
+      [-0.16, -0.564],
+      [-0.08, -0.51],
+      [0, -0.61],
+      [0.08, -0.51],
+      [0.16, -0.564],
+      [0.136, -0.427],
+    ]);
+    box('#b23634', -0.025, -0.507, 0.05, 0.05);
+    box(trim, -0.175, -0.006, 0.35, 0.035);
+    box(trim, -0.235, -0.251, 0.103, 0.057);
+    box(trim, 0.132, -0.251, 0.103, 0.057);
+  }
+  if (id === 'night') {
+    ctx.fillStyle = trim;
+    ctx.beginPath();
+    ctx.arc(0, -0.029, 0.073, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(0.034, -0.05, 0.065, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+function drawPortrait(canvas, id, slot = 1, monster = false) {
+  const c = canvas.getContext('2d');
+  c.clearRect(0, 0, canvas.width, canvas.height);
+  c.save();
+  c.translate(canvas.width / 2, canvas.height * 0.55);
+  const unit = canvas.height * 0.85;
+  c.scale(unit, unit);
+  drawAvatar(c, id, slot, monster, false);
+  c.restore();
+}
+function illustrateRecords() {
+  for (const canvas of document.querySelectorAll('#creatures canvas')) {
+    const kind = Number(canvas.dataset.kind);
+    if (kind === Hotel.twinKind) {
+      drawPortrait(canvas, 'classic', 1, true);
+      continue;
+    }
+    const atlas = kind === 5 ? firstShadow : shadows;
+    const paint = () => {
+      const c = canvas.getContext('2d');
+      c.save();
+      c.translate(canvas.width / 2, canvas.height / 2);
+      c.shadowBlur = 22;
+      c.shadowColor = '#080509';
+      drawShadow(c, kind, canvas.height * 0.94);
+      c.restore();
+    };
+    if (atlas.complete) paint();
+    else atlas.addEventListener('load', paint, { once: true });
+  }
+}
+
+function drawCoin(ctx, h) {
+  ctx.save();
+  ctx.scale(h, h);
+  ctx.shadowColor = '#ffd354';
+  ctx.shadowBlur = 10;
+  ctx.fillStyle = '#9e531f';
+  ctx.beginPath();
+  ctx.arc(0.035, 0.035, 0.48, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  const gold = ctx.createLinearGradient(-0.2, -0.4, 0.18, 0.45);
+  gold.addColorStop(0, '#fff6b8');
+  gold.addColorStop(0.4, '#ffcb49');
+  gold.addColorStop(1, '#b76717');
+  ctx.fillStyle = gold;
+  ctx.beginPath();
+  ctx.arc(0, 0, 0.47, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.lineWidth = 0.038;
+  ctx.strokeStyle = '#a46920';
+  ctx.beginPath();
+  ctx.arc(0, 0, 0.36, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = '#ad631e';
+  ctx.beginPath();
+  ctx.moveTo(0, -0.29);
+  ctx.lineTo(0.18, 0);
+  ctx.lineTo(0, 0.29);
+  ctx.lineTo(-0.18, 0);
+  ctx.fill();
+  ctx.fillStyle = '#ffec94';
+  ctx.beginPath();
+  ctx.moveTo(0, -0.25);
+  ctx.lineTo(-0.13, 0);
+  ctx.lineTo(0, 0.18);
+  ctx.fill();
+  ctx.restore();
+}
+function drawDrawer(ctx, h, opened) {
+  ctx.save();
+  ctx.scale(h, h);
+  const wood = ctx.createLinearGradient(-0.5, 0, 0.5, 0);
+  wood.addColorStop(0, '#4e2f20');
+  wood.addColorStop(0.45, '#a06439');
+  wood.addColorStop(1, '#63371e');
+  ctx.fillStyle = '#311c14';
+  ctx.fillRect(-0.53, -0.42, 1.06, 0.84);
+  for (const x of [-0.5, 0.4]) ctx.fillRect(x, 0.41, 0.1, 0.09);
+  for (const y of [-0.36, 0.023]) {
+    ctx.fillStyle = wood;
+    ctx.fillRect(-0.465, y, 0.93, 0.335);
+    ctx.strokeStyle = '#c8914c';
+    ctx.lineWidth = 0.012;
+    ctx.strokeRect(-0.42, y + 0.035, 0.84, 0.265);
+    ctx.fillStyle = '#2d1f17';
+    ctx.fillRect(-0.113, y + 0.13, 0.226, 0.069);
+    ctx.fillStyle = '#facc7a';
+    ctx.fillRect(-0.11, y + 0.13, 0.22, 0.036);
+  }
+  if (opened) {
+    ctx.fillStyle = '#1f120e';
+    ctx.fillRect(-0.465, -0.36, 0.93, 0.205);
+  }
+  ctx.fillStyle = wood;
+  ctx.fillRect(-0.575, -0.49, 1.15, 0.064);
+  ctx.fillStyle = '#dca35b';
+  ctx.fillRect(-0.575, -0.5, 1.15, 0.016);
+  if (!opened) {
+    ctx.translate(0, -0.62);
+    drawCoin(ctx, 0.23);
+  }
+  ctx.restore();
+}
+
 // A ray-cast corridor and procedurally painted surfaces. All materials are local.
 function HotelView(canvas) {
   const ctx = canvas.getContext('2d', { alpha: false });
@@ -285,6 +530,8 @@ function HotelView(canvas) {
       if (sx < 0 || sx >= W || depth[Math.floor(sx)] < z * 0.97) return;
       const size =
         {
+          coin: 0.19,
+          drawer: 0.62,
           key: 0.28,
           mirage: 0.28,
           battery: 0.26,
@@ -300,7 +547,8 @@ function HotelView(canvas) {
       const unit = focal / z,
         h = unit * size,
         w = h * 0.55;
-      const offset = { key: 0.26, mirage: 0.26, battery: 0.26, clock: 1, board: 0.88 }[type] ?? size / 2;
+      const offset =
+        { coin: 0.45, key: 0.26, mirage: 0.26, battery: 0.26, clock: 1, board: 0.88 }[type] ?? size / 2;
       const cy = H / 2 + unit * (0.825 - offset);
       ctx.save();
       ctx.translate(sx, cy);
@@ -311,32 +559,9 @@ function HotelView(canvas) {
       ctx.ellipse(0, unit * offset, w * 0.53, h * 0.05, 0, 0, Math.PI * 2);
       ctx.fill();
       if (type === 'person') {
-        const color = o.caught ? '#e56b52' : o.reveal ? '#461729' : Hotel.colors[o.slot - 1];
         ctx.save();
         ctx.scale(h, h);
-        if (o.caught) {
-          ctx.translate(0, 0.22);
-          ctx.scale(1, 0.56);
-        }
-        ctx.fillStyle = '#16141b';
-        ctx.fillRect(-0.14, 0.02, 0.12, 0.48);
-        ctx.fillRect(0.02, 0.02, 0.12, 0.48);
-        ctx.fillStyle = color;
-        ctx.fillRect(-0.15, -0.26, 0.3, 0.39);
-        ctx.fillRect(-0.215, -0.24, 0.07, 0.45);
-        ctx.fillRect(0.145, -0.24, 0.07, 0.45);
-        ctx.fillStyle = '#1b12284a';
-        ctx.fillRect(0, -0.26, 0.21, 0.39);
-        ctx.fillRect(-0.15, -0.26, 0.3, 0.06);
-        ctx.fillStyle = o.reveal ? '#140e16' : '#cca783';
-        ctx.beginPath();
-        ctx.arc(0, -0.36, 0.124, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = o.reveal ? '#ff3e37' : '#231923';
-        ctx.fillRect(-0.08, -0.38, 0.05, 0.024);
-        ctx.fillRect(0.03, -0.38, 0.05, 0.024);
-        ctx.fillStyle = '#30232a';
-        ctx.fillRect(-0.12, -0.48, 0.24, 0.065);
+        drawAvatar(ctx, o.bag?.skin, o.slot, o.reveal, o.caught);
         ctx.restore();
         ctx.fillStyle = o.caught || o.reveal ? '#ff8b7b' : '#e6f4f0';
         ctx.shadowColor = '#000';
@@ -440,171 +665,31 @@ function HotelView(canvas) {
         ctx.moveTo(w * 0.4, 0);
         ctx.lineTo(w * 0.4, h * 0.1);
         ctx.stroke();
-      } else if (kind !== 3) {
-        ctx.scale(h * 0.85, h);
-        let k = kind,
-          t = performance.now() / 300;
-        ctx.fillStyle = '#242b29';
-        ctx.strokeStyle = '#242b29';
-        ctx.lineCap = 'round';
-        ctx.lineWidth = 0.065;
-        for (let i = 0; i < (k === 4 ? 6 : 4); i++) {
-          let a = (i * 6.283) / (k === 4 ? 6 : 4),
-            x = Math.cos(a) * 0.38,
-            y = Math.sin(a) * 0.38;
-          ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.quadraticCurveTo(x * 0.3 + Math.sin(t + i) * 0.12, y * 0.6, x, y);
-          ctx.stroke();
-          if (k >= 4) {
-            ctx.beginPath();
-            ctx.moveTo(x, y);
-            ctx.lineTo(x * 0.75 - 0.06, y * 0.75 + 0.06);
-            ctx.lineTo(x * 0.75 + 0.06, y * 0.75 - 0.06);
-            ctx.closePath();
-            ctx.fill();
-          }
-        }
-        ctx.beginPath();
-        if (k === 1) {
-          ctx.moveTo(0, -0.52);
-          ctx.quadraticCurveTo(-0.4, -0.18, -0.12, 0.1);
-          ctx.lineTo(-0.3, 0.48);
-          ctx.lineTo(0.32, 0.48);
-          ctx.quadraticCurveTo(0.04, 0.1, 0.18, -0.12);
-          ctx.closePath();
-        } else if (k === 2) {
-          ctx.moveTo(-0.42, -0.22);
-          ctx.lineTo(-0.1, -0.44);
-          ctx.lineTo(0.18, -0.18);
-          ctx.lineTo(0.4, 0.1);
-          ctx.lineTo(-0.08, 0.38);
-          ctx.closePath();
-        } else {
-          ctx.ellipse(0, 0, 0.24, 0.31, 0, 0, Math.PI * 2);
-        }
-        ctx.fill();
-        ctx.fillStyle = '#b8c5a5';
-        ctx.fillRect(-0.07, -0.12, 0.14, 0.025);
+      } else if (type === 'coin') {
+        drawCoin(ctx, h);
+      } else if (type === 'drawer') {
+        drawDrawer(ctx, h, o.got);
       } else {
-        ctx.scale(h * 0.85, h);
-        let t = performance.now() / 260;
-        let g = ctx.createLinearGradient(-0.5, -0.4, 0.5, 0.4);
-        g.addColorStop(0, '#101313');
-        g.addColorStop(0.45, '#55594f');
-        g.addColorStop(1, '#111414');
-        function poly(points, fill) {
-          ctx.fillStyle = fill;
-          ctx.beginPath();
-          points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-          ctx.closePath();
-          ctx.fill();
-          ctx.strokeStyle = '#151817';
-          ctx.lineWidth = 0.014;
-          ctx.stroke();
-        }
-        for (let i = 0; i < 4; i++) {
-          let x = -0.25 + i * 0.12,
-            tip = -0.52 + i * 0.34,
-            sw = Math.sin(t + i * 1.7) * 0.09;
-          ctx.beginPath();
-          ctx.moveTo(x, 0.04);
-          ctx.bezierCurveTo(x - 0.24, 0.22, tip + 0.12, 0.57, tip + sw, 0.4 - i * 0.035);
-          ctx.quadraticCurveTo(tip + 0.12, 0.49, x + 0.07, 0.08);
-          ctx.closePath();
-          ctx.fillStyle = g;
-          ctx.fill();
-          ctx.strokeStyle = '#101313';
-          ctx.lineWidth = 0.018;
-          ctx.stroke();
-        }
-        poly(
-          [
-            [-0.4, -0.12],
-            [-0.32, -0.35],
-            [-0.12, -0.46],
-            [0.13, -0.3],
-            [0.18, -0.04],
-            [-0.05, 0.2],
-            [-0.3, 0.12],
-          ],
-          g,
-        );
-        poly(
-          [
-            [-0.34, -0.29],
-            [-0.43, -0.54],
-            [-0.18, -0.4],
-          ],
-          '#343b35',
-        );
-        poly(
-          [
-            [-0.1, -0.4],
-            [0.03, -0.57],
-            [0.12, -0.32],
-          ],
-          '#252b27',
-        );
-        poly(
-          [
-            [-0.08, -0.32],
-            [0.19, -0.37],
-            [0.52, -0.22],
-            [0.42, -0.06],
-            [0.2, -0.02],
-            [0.04, -0.16],
-          ],
-          g,
-        );
-        poly(
-          [
-            [0.18, -0.32],
-            [0.47, -0.22],
-            [0.33, -0.18],
-            [0.15, -0.22],
-          ],
-          '#080b0b',
-        );
-        poly(
-          [
-            [0.13, -0.17],
-            [0.42, -0.13],
-            [0.35, -0.04],
-            [0.2, -0.07],
-          ],
-          '#202824',
-        );
-        ctx.fillStyle = '#b8c5a5';
+        // Keep wide tendrils behind the foreground edges of corridors.
+        let left = Math.floor(sx),
+          right = left;
+        while (left > 0 && depth[left - 1] >= z * 0.97) left--;
+        while (right < W - 1 && depth[right + 1] >= z * 0.97) right++;
         ctx.beginPath();
-        ctx.ellipse(0.24, -0.14, 0.026, 0.034, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#93988a55';
-        ctx.lineWidth = 0.012;
-        for (let pts of [
-          [
-            [-0.32, -0.35],
-            [-0.12, -0.15],
-            [-0.3, 0.12],
-          ],
-          [
-            [-0.12, -0.46],
-            [-0.12, -0.15],
-            [0.13, -0.3],
-          ],
-          [
-            [-0.12, -0.15],
-            [-0.05, 0.2],
-          ],
-        ]) {
-          ctx.beginPath();
-          pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-          ctx.stroke();
+        ctx.rect(left - sx, -cy, right - left + 1, H);
+        ctx.clip();
+        if (world.freeze) {
+          ctx.shadowColor = '#9eddf9';
+          ctx.shadowBlur = 6;
         }
+        drawShadow(ctx, kind, h);
       }
       ctx.restore();
     }
     const sprites = [
+      ...world.loot
+        .filter((o) => o.drawer || !o.got)
+        .map((o) => ({ ...o, type: o.drawer ? 'drawer' : 'coin' })),
       ...Hotel.activeKeys(world).map((o) => ({ ...o, type: 'key' })),
       ...world.batteries.filter((o) => !o.got).map((o) => ({ ...o, type: 'battery' })),
       ...world.closets.map((o) => ({ ...o, type: 'closet' })),
@@ -613,7 +698,14 @@ function HotelView(canvas) {
         .filter((o) => o !== p && !o.hidden)
         .map((o) => ({ ...o, type: 'person' })),
       ...world.monsters.map((o) =>
-        o.kind === Hotel.twinKind ? { ...o, slot: o.copy, type: 'person' } : { ...o, type: 'shadow' },
+        o.kind === Hotel.twinKind
+          ? {
+              ...o,
+              slot: o.copy,
+              bag: Object.values(world.players).find((v) => v.slot === o.copy)?.bag,
+              type: 'person',
+            }
+          : { ...o, type: 'shadow' },
       ),
     ];
     if (floor !== 13 || Hotel.count(world) === 3) sprites.push({ ...world.door, type: 'door' });

@@ -1,5 +1,6 @@
 // Shared simulation. In a room, only the host advances time and resolves actions.
 const Hotel = (() => {
+  const gear = typeof module === 'undefined' ? Gear : require('./gear.js');
   const maps = [
     [
       '#################',
@@ -408,7 +409,54 @@ const Hotel = (() => {
       addMonster(w, kind, { 13: [14, 1], 25: [11, 8], 41: [12, 7], 66: [12, 9] }[floor] || [9, 7]);
     }
     if (floor === 41 || floor === 99) addTwin(w);
+    w.freeze = 0;
+    w.loot = placeLoot(w);
     return w;
+  }
+  // Use the nearest available tile to each anchor. No random state is
+  // needed to restore a partly searched floor or join a room in progress.
+  function placeLoot(w) {
+    const used = [w.spawn, w.door, ...w.closets, ...w.batteries, ...w.keys, ...w.props, ...w.monsters];
+    const cells = freeCells(w).filter(
+      (v) => used.every((u) => distance(u, v) > 0.65) && route(w, w.spawn, v).length,
+    );
+    const hall = w.floor === 13;
+    const anchors = hall
+      ? [
+          [3, 2],
+          [6, 1],
+          [9, 2],
+          [14, 2],
+          [4, 1],
+          [12, 3],
+        ]
+      : [
+          [3, 1],
+          [7, 4],
+          [2, 9],
+          [13, 13],
+          [4, 2],
+          [11, 8],
+        ];
+    return anchors.map(([x, y], i) => {
+      const target = cell([x, y]);
+      const drawer = i >= 4;
+      function score(v) {
+        const byWall = neighbors.some(([dx, dy]) => wall(w, v.x + dx, v.y + dy));
+        const crowded = drawer && [...w.panels, ...w.closets, w.door].some((o) => distance(o, v) < 1.36);
+        return distance(v, target) + (drawer && !byWall ? 0.55 : 0) + (crowded ? 2 : 0);
+      }
+      const best = cells.reduce((a, b) => (score(a) <= score(b) ? a : b));
+      cells.splice(cells.indexOf(best), 1);
+      return { ...best, drawer, value: drawer ? 6 : 3, got: false };
+    });
+  }
+  function collect(w, o) {
+    if (o.got) return;
+    o.got = true;
+    for (const member of actors(w))
+      if (member.bag) member.bag.coins = Math.min(999999, member.bag.coins + o.value);
+    event(w, '+' + o.value + (o.drawer ? ' монет из тумбочки' : ' монеты') + (w.coop ? ' каждому' : ''));
   }
   function addMonster(w, kind, xy) {
     w.monsters.push({ ...cell(xy), kind, alert: 0, path: [], timer: 0, reveal: 0, copy: 1 });
@@ -420,13 +468,17 @@ const Hotel = (() => {
       { 13: [10, 2], 25: [5, 10], 41: [5, 10], 66: [5, 11], 99: [6, 12] }[w.floor] || [13, 5],
     );
   }
-  function join(w, id) {
+  function join(w, id, bag = gear.restore()) {
     if (w.players[id] || actors(w).length >= 4) return;
     const slot = [1, 2, 3, 4].find((n) => actors(w).every((v) => v.slot !== n));
     w.players[id] = {
       ...w.spawn,
       angle: 0,
       slot,
+      bag,
+      speed: 0,
+      silence: 0,
+      compass: 0,
       charge: 100,
       lamp: w.floor === 66,
       shield: 3,
@@ -462,12 +514,54 @@ const Hotel = (() => {
           return { type: 'mark', label: 'Направь луч на домик' };
       }
     }
+    const drawer = w.loot.find((o) => o.drawer && !o.got && near(w, p, o, 1.42));
+    if (drawer) return { type: 'drawer', drawer, label: 'Обыскать тумбочку' };
     if (near(w, p, w.door, 1.6)) return { type: 'door', label: 'Открыть дверь' };
     if (w.closets.some((o) => near(w, p, o, 1.32))) return { type: 'hide', label: 'Спрятаться' };
     return null;
   }
+  function takeKey(w, k) {
+    k.got = true;
+    const n = count(w);
+    event(
+      w,
+      n === 3
+        ? 'Все ключи найдены. Ищи дверь с номером.'
+        : w.floor === 13
+          ? 'Ключ взят. Иди до конца коридора.'
+          : 'Ключ найден · ' + n + '/3',
+      null,
+      n === 3 ? 'keys' : null,
+    );
+  }
+  function consume(w, p, id) {
+    const item = gear.items.find((v) => v.id === id && v.cost);
+    if (!item || !p.bag || p.hidden) return;
+    if (!p.bag.stock[id]) return event(w, 'Ячейка пуста. Загляни в магазин.', p);
+    if (item.seconds) {
+      const target = id === 'freeze' ? w : p;
+      if (target[id] > 0) return event(w, 'Эффект ещё действует.', p);
+      target[id] = item.seconds;
+    } else if (id === 'cell') {
+      if (p.charge >= 99.5) return event(w, 'Фонарь уже заряжен.', p);
+      p.charge = 100;
+    } else if (id === 'pass') {
+      const key = activeKeys(w)[0];
+      if (!key) return event(w, 'Сейчас отмычка не нужна.', p);
+      takeKey(w, key);
+    } else if (id === 'return') {
+      if (distance(p, w.spawn) < 1) return event(w, 'Ты уже у входа.', p);
+      Object.assign(p, w.spawn);
+      p.shield = Math.max(p.shield, 3);
+    } else return;
+    p.bag.stock[id]--;
+    if (id !== 'pass') event(w, item.name + ' · ' + (item.seconds ? item.seconds + ' с' : 'использовано'), p);
+  }
   function act(w, p, button) {
     if (!p || w.phase !== 'playing' || p.caught) return;
+    if (typeof button !== 'string') return;
+    if (button.startsWith('buy:') && p.bag) return event(w, gear.buy(p.bag, button.slice(4)), p);
+    if (button.startsWith('item:')) return consume(w, p, button.slice(5));
     if (button === 'lamp') {
       if (p.hidden) return;
       if (!p.lamp && p.charge < 5) return event(w, 'Подожди, пока фонарь зарядится.', p);
@@ -477,6 +571,8 @@ const Hotel = (() => {
     if (button !== 'use') return;
     const target = actionTarget(w, p);
     switch (target?.type) {
+      case 'drawer':
+        return collect(w, target.drawer);
       case 'exit':
         p.hidden = false;
         return;
@@ -509,18 +605,19 @@ const Hotel = (() => {
         w.phase = w.floor === 100 ? 'won' : 'next';
         return;
       default:
-        event(w, 'Подойди к шкафу, двери или знаку домика.', p);
+        event(w, 'Подойди к тумбочке, шкафу, двери или знаку домика.', p);
     }
   }
 
   function walk(w, p, input, dt) {
     p.moving = false;
-    p.sneak = !!input.sneak;
+    p.sneak = !!input.sneak || p.silence > 0;
     if (p.hidden || p.caught) return;
     if (Number.isFinite(input.angle)) p.angle = input.angle;
     const { x, y } = input;
     if (Number.isFinite(x) && Number.isFinite(y) && (x || y)) {
-      const step = ((p.sneak ? 1.15 : 2.5) * dt) / Math.max(1, Math.hypot(x, y));
+      const step =
+        ((p.sneak && !p.silence ? 1.15 : 2.5) * (p.speed ? 1.65 : 1) * dt) / Math.max(1, Math.hypot(x, y));
       const can = (a, b) =>
         [-0.12, 0.12].every((dx) => [-0.12, 0.12].every((dy) => !wall(w, a + dx, b + dy)));
       if (can(p.x + x * step, p.y)) p.x += x * step;
@@ -545,21 +642,8 @@ const Hotel = (() => {
       event(w, 'Фонарь разряжен. Заряд восстанавливается.', p);
     }
     if (p.caught || p.hidden) return;
-    for (const k of activeKeys(w))
-      if (near(w, p, k, 0.68)) {
-        k.got = true;
-        const n = count(w);
-        event(
-          w,
-          n === 3
-            ? 'Все ключи найдены. Ищи дверь с номером.'
-            : w.floor === 13
-              ? 'Ключ взят. Иди до конца коридора.'
-              : 'Ключ найден · ' + n + '/3',
-          null,
-          n === 3 ? 'keys' : null,
-        );
-      }
+    for (const o of w.loot) if (!o.drawer && !o.got && near(w, p, o, 0.68)) collect(w, o);
+    for (const k of activeKeys(w)) if (near(w, p, k, 0.68)) takeKey(w, k);
     for (const b of w.batteries)
       if (!b.got && p.charge < 90 && near(w, p, b, 0.7)) {
         b.got = true;
@@ -719,13 +803,15 @@ const Hotel = (() => {
   function tick(w, inputs, dt) {
     if (w.phase !== 'playing') return;
     w.time += dt;
+    w.freeze = Math.max(0, w.freeze - dt);
     for (const [id, p] of Object.entries(w.players)) {
+      for (const effect of ['silence', 'speed', 'compass']) p[effect] = Math.max(0, p[effect] - dt);
       walk(w, p, inputs[id] || {}, dt);
       items(w, p, dt);
     }
     anomaliesTick(w);
     for (const m of w.monsters) {
-      hunt(w, m, dt);
+      if (!w.freeze) hunt(w, m, dt);
       if (w.phase === 'lost') return;
     }
     for (const p of actors(w)) if (p.caught) p.survivor = false;

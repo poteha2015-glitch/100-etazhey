@@ -27,7 +27,7 @@ body {
   overflow: hidden;
   isolation: isolate;
 }
-canvas {
+#view {
   display: block;
   width: 100%;
   height: 100%;
@@ -434,4 +434,466 @@ kbd {
   height: 10px;
   border-radius: 50%;
   background: #ff7052;
+}
+.identity,
+#wallet,
+#shopMenu,
+#shopMenu span,
+#balance,
+.deal button,
+.store header,
+.deal,
+.tabs,
+#hotbar {
+  display: flex;
+  align-items: center;
+}
+.identity {
+  gap: 9px;
+}
+#portrait {
+  width: 42px;
+  height: 47px;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  background: linear-gradient(#362c22, #171311);
+}
+#shopMenu {
+  justify-content: center;
+  gap: 12px;
+  background: linear-gradient(90deg, #2b2118e8, #49321de8, #2b2118e8);
+  color: #f5d399;
+}
+#shopMenu span,
+#balance {
+  gap: 6px;
+  color: #ffdd94;
+  font-variant-numeric: tabular-nums;
+}
+#wallet {
+  color: #ffdc94;
+  gap: 5px;
+}
+#effects,
+#route {
+  color: #b6ecd5;
+}
+#belt {
+  position: absolute;
+  bottom: max(13px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  --size: clamp(39px, 4.3vw, 56px);
+}
+#hotbar {
+  gap: 3px;
+  padding: 4px;
+  background: #110d0ce8;
+  box-shadow: 0 6px 26px #0007;
+  border: 1px solid #aa8153;
+  border-radius: 7px;
+}
+#hotbar button {
+  width: var(--size);
+  height: var(--size);
+  min-height: 0;
+  position: relative;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(145deg, #443020a8, #191612);
+  touch-action: none;
+}
+#hotbar svg {
+  width: 62%;
+  height: 62%;
+  filter: drop-shadow(0 1px 3px #000a);
+}
+#hotbar .empty svg {
+  filter: grayscale(0.7);
+  opacity: 0.37;
+}
+#hotbar strong,
+#hotbar kbd {
+  position: absolute;
+  text-shadow: 0 1px 3px #000;
+}
+#hotbar strong {
+  right: 4px;
+  bottom: 1px;
+  font-size: 13px;
+}
+#hotbar kbd {
+  top: 0;
+  left: 2px;
+  color: #ffe4b2;
+  padding: 0;
+  font-size: 11px;
+}
+#hotbar [aria-pressed='true'] {
+  border-color: #ffe4ad;
+  box-shadow:
+    inset 0 0 0 2px #ad7931,
+    0 0 9px #f7bd4a55;
+  background: #654823;
+  transform: translateY(-3px);
+}
+#applyItem {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  min-height: 35px;
+  font-size: 13px;
+  padding: 7px 13px;
+  color: #ffe2b3;
+}
+#hint {
+  bottom: 96px;
+}
+#play:has(#applyItem:not([hidden])) #hint {
+  bottom: 136px;
+}
+#shop {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: clamp(8px, 2.5vh, 28px);
+  background: #080605d9;
+  backdrop-filter: blur(6px);
+  z-index: 5;
+}
+.store {
+  width: min(780px, 100%);
+  height: min(752px, 100%);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 18px 90px #0009;
+  border: 1px solid #987249;
+  border-radius: 12px;
+  background: radial-gradient(ellipse at 20% 0, #452f1f, transparent 58%), #161210;
+  overflow: hidden;
+}
+.store header {
+  padding: 18px 24px 12px;
+  gap: 20px;
+}
+.store h2 {
+  flex: 1;
+  margin: 0;
+  font:
+    normal clamp(27px, 4vw, 36px) Georgia,
+    serif;
+  letter-spacing: 0.03em;
+}
+#balance {
+  font-size: 19px;
+}
+#closeShop {
+  font: 26px/1 system-ui;
+  padding: 0;
+  width: 44px;
+  background: transparent;
+}
+.tabs {
+  gap: 16px;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--rule);
+}
+.tabs button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: #c8b79e;
+  background: none;
+  border-radius: 0;
+  padding: 8px 4px;
+}
+.tabs button[aria-pressed='true'] {
+  color: #ffdc97;
+  border-color: #ffc870;
+}
+#goods {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 18px 22px;
+  overflow: auto;
+  align-content: start;
+  flex: 1;
+  scrollbar-color: #82613a transparent;
+}
+#goods article {
+  padding: 11px 13px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  background: linear-gradient(125deg, #47342577, #211c18 60%);
+  border: 1px solid #d5af7538;
+  border-radius: 7px;
+}
+#goods .picture {
+  flex: none;
+  width: 65px;
+  height: 82px;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse, #ad8a4c38, transparent 72%);
+}
+.picture svg {
+  width: 80%;
+  filter: drop-shadow(0 5px 5px #0006);
+}
+.picture canvas {
+  width: 100%;
+  height: auto;
+}
+.description {
+  flex: 1;
+}
+.description b {
+  color: #fff1d2;
+  font-size: 16px;
+}
+.description p {
+  color: #c6b59e;
+  line-height: 1.35;
+  font-size: 13px;
+  min-height: 36px;
+  margin: 4px 0 8px;
+}
+.deal {
+  justify-content: space-between;
+  font-size: 12px;
+  color: #bcaa8f;
+}
+.deal button {
+  padding: 5px 12px;
+  min-width: 72px;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  border-color: #dfa25987;
+  font-size: 14px;
+  color: #ffe3a7;
+  background: #54381e;
+}
+.deal button:disabled {
+  opacity: 0.7;
+  background: #16120fb3;
+}
+.deal button .buyLabel {
+  color: inherit;
+}
+.deal button:enabled:hover {
+  background: #79512c;
+}
+#goods article.equipped,
+#goods article.wanted {
+  border-color: var(--gold);
+  background: #46341d;
+}
+#receipt {
+  min-height: 42px;
+  padding: 10px;
+  text-align: center;
+  border-top: 1px solid var(--rule);
+  color: #f0d7a5;
+  font-size: 14px;
+}
+#creatures {
+  width: min(880px, 100%);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+#creatures .record {
+  grid-column: span 1;
+  background: radial-gradient(ellipse at 50% 36%, #514338, #130f0de6 76%);
+  border-radius: 6px;
+  margin: 0;
+}
+#creatures canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+  margin-bottom: 10px;
+}
+#creatures b {
+  font:
+    normal 21px Georgia,
+    serif;
+  margin-bottom: 4px;
+}
+#creatures #back {
+  grid-column: 1/-1;
+}
+@media (max-width: 1030px) {
+  #buttons {
+    right: 10px;
+  }
+  #buttons button {
+    padding: 10px;
+    min-height: 44px;
+    font-size: 13px;
+  }
+  #buttons kbd {
+    display: none;
+  }
+  #belt {
+    left: calc((100% - 180px) / 2);
+  }
+  #hint {
+    bottom: 80px;
+  }
+}
+@media (max-width: 780px) {
+  #creatures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #goods {
+    gap: 7px;
+    padding: 10px;
+  }
+  #goods article {
+    padding: 10px;
+    gap: 8px;
+  }
+  .deal button .buyLabel {
+    display: none;
+  }
+  #goods .picture {
+    width: 52px;
+    height: 68px;
+  }
+  .store header {
+    padding: 8px 14px;
+    gap: 12px;
+  }
+  .tabs {
+    padding: 0 14px;
+  }
+  .description b {
+    font-size: 14px;
+  }
+  .description p {
+    font-size: 12px;
+  }
+}
+@media (max-width: 660px) {
+  #goods {
+    grid-template-columns: 1fr;
+  }
+  .store {
+    height: 100%;
+  }
+  #belt {
+    left: 50%;
+    --size: min(calc((100vw - 44px) / 9), 46px);
+  }
+  #buttons {
+    bottom: calc(var(--bar-height, 60px) + 22px + env(safe-area-inset-bottom));
+  }
+  #buttons button {
+    padding: 8px;
+  }
+  #hint,
+  #play:has(#applyItem:not([hidden])) #hint {
+    bottom: 139px;
+  }
+  #applyItem {
+    left: 0;
+    transform: none;
+    max-width: calc(100vw - 188px);
+    white-space: normal;
+  }
+  #portrait {
+    width: 30px;
+    height: 35px;
+  }
+  .identity {
+    gap: 4px;
+  }
+  #balance {
+    font-size: 16px;
+  }
+  #hud {
+    gap: 0;
+  }
+  #hud kbd {
+    display: none;
+  }
+}
+@media (max-width: 420px) {
+  #theme {
+    max-width: 110px;
+  }
+  #portrait {
+    position: absolute;
+    left: 8px;
+    top: 56px;
+    width: 28px;
+    height: 32px;
+  }
+  #floor {
+    font-size: 12px;
+  }
+  .status {
+    gap: 3px;
+  }
+  #wallet,
+  #keys,
+  #lamp {
+    padding: 4px;
+    gap: 2px;
+  }
+  #wallet svg {
+    width: 15px;
+  }
+  #charge {
+    min-width: 29px;
+  }
+  #receipt {
+    font-size: 12px;
+  }
+}
+@media (max-height: 500px) {
+  #belt {
+    --size: min(calc((100vw - 44px) / 9), 38px);
+    bottom: 6px;
+  }
+  #buttons {
+    bottom: 8px;
+  }
+  #hint {
+    bottom: 63px;
+  }
+  #play:has(#applyItem:not([hidden])) #hint {
+    bottom: 103px;
+  }
+  .store header {
+    padding: 4px 12px;
+  }
+  .store h2 {
+    font-size: 24px;
+  }
+  .tabs button,
+  #closeShop {
+    min-height: 34px;
+  }
+  #receipt {
+    padding: 6px;
+    min-height: 31px;
+    font-size: 12px;
+  }
+}
+@media (max-height: 500px) and (max-width: 660px) {
+  #buttons {
+    bottom: 60px;
+  }
+  #hint,
+  #play:has(#applyItem:not([hidden])) #hint {
+    bottom: 107px;
+  }
 }
