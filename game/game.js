@@ -8,6 +8,7 @@
     started = false,
     paused = false,
     angle = 0,
+    pitch = 0,
     round = 0,
     retryAt = 0;
   let peer = null,
@@ -21,6 +22,16 @@
     quietStep = false;
   const me = () => peer?.id || 'solo';
   const remote = () => peer && !host;
+  const nickSlot = '100-etazhey-nickname-v1';
+  let nick = '';
+  try {
+    nick = Hotel.nickname(localStorage.getItem(nickSlot));
+  } catch {}
+  const leaders = Leaders.create(() => (peer && started ? Object.values(world.players) : null));
+  function openLeaders() {
+    resetControls();
+    leaders.open();
+  }
   const bagSlot = '100-etazhey-bag-v1';
   let saved;
   try {
@@ -120,7 +131,9 @@
       .filter((id) => id !== peer?.id)
       .forEach((id, i) => {
         const b = document.createElement('button');
-        b.textContent = 'Игрок ' + (world?.players[id]?.slot ?? i + 1) + (voiceMuted.has(id) ? ' 🔇' : ' 🔊');
+        b.textContent =
+          (world?.players[id] ? Hotel.label(world.players[id]) : 'Игрок ' + (i + 1)) +
+          (voiceMuted.has(id) ? ' 🔇' : ' 🔊');
         b.onclick = () => {
           if (voiceMuted.has(id)) voiceMuted.delete(id);
           else voiceMuted.add(id);
@@ -276,7 +289,7 @@
   function receive(m) {
     if (!Number.isInteger(m.floor) || m.floor < 1 || m.floor > 100 || !m.players?.[me()]) return;
     if (!m.players[me()].bag) {
-      broadcast({ t: 'inventory', bag });
+      broadcast({ t: 'inventory', bag, nick });
       return;
     }
     const fresh = !started || round !== m.round;
@@ -302,6 +315,7 @@
       world[key] = m[key];
     if (fresh) begin();
     storeProgress();
+    if (world.phase === 'next' || world.phase === 'won') leaders.save(world);
     if (world.players[me()].caught) shop.close();
     if (world.phase === 'won') finish();
   }
@@ -312,9 +326,11 @@
   }
   function begin() {
     shop.close();
+    leaders.close();
     started = true;
     paused = false;
     angle = 0;
+    pitch = 0;
     retryAt = 0;
     resetControls();
     cover.hidden = true;
@@ -335,8 +351,8 @@
     inputs = Object.create(null);
     if (!peer && !freshRun && floor === search?.floor)
       world.loot.forEach((o, i) => (o.got = search.got[i] === true));
-    Hotel.join(world, me(), bag);
-    for (const c of links) if (c.open) Hotel.join(world, c.peer, c.inventory ?? null);
+    Hotel.join(world, me(), bag, nick);
+    for (const c of links) if (c.open) Hotel.join(world, c.peer, c.inventory ?? null, c.nick);
     begin();
     saveFloor(floor);
     storeProgress();
@@ -380,12 +396,22 @@
         if (m.t === 'inventory' && started && !c.inventory && world.players[c.peer]) {
           c.inventory = Gear.restore(m.bag);
           world.players[c.peer].bag = c.inventory;
+          c.nick = Hotel.nickname(m.nick);
+          world.players[c.peer].nick = c.nick;
+          voiceUI();
           send(c, snapshot());
           return;
         }
         if (!started || !c.inventory || m.round !== round) return;
         if (m.t === 'input') {
-          inputs[c.peer] = { x: m.x, y: m.y, angle: m.angle, sneak: !!m.sneak, at: performance.now() };
+          inputs[c.peer] = {
+            x: m.x,
+            y: m.y,
+            angle: m.angle,
+            pitch: m.pitch,
+            sneak: !!m.sneak,
+            at: performance.now(),
+          };
         }
         if (m.t === 'act') Hotel.act(world, world.players[c.peer], m.button);
       } else {
@@ -489,27 +515,33 @@
   }
   function input(dt) {
     const p = world.players[me()];
-    if (p.caught) return { angle };
-    let f =
-      Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown'));
+    if (p.caught) return { angle, pitch };
+    let f = Number(keys.has('KeyW')) - Number(keys.has('KeyS'));
     let s = Number(keys.has('KeyD')) - Number(keys.has('KeyA'));
     const stick = [...touches.values()].find((t) => t.move);
     if (stick) {
       f -= (stick.y - stick.sy) / 48;
       s += (stick.x - stick.sx) / 48;
     }
-    if (!p.hidden) angle += (Number(keys.has('ArrowRight')) - Number(keys.has('ArrowLeft'))) * dt * 2.35;
+    if (!p.hidden) {
+      angle += (Number(keys.has('ArrowRight')) - Number(keys.has('ArrowLeft'))) * dt * 2.35;
+      pitch = Hotel.clampPitch(
+        pitch + (Number(keys.has('ArrowUp')) - Number(keys.has('ArrowDown'))) * dt * 1.6,
+      );
+    }
     return {
       x: Math.cos(angle) * f - Math.sin(angle) * s,
       y: Math.sin(angle) * f + Math.cos(angle) * s,
       angle,
+      pitch,
       sneak: quietStep || keys.has('ShiftLeft') || keys.has('ShiftRight'),
     };
   }
   function update(t, dt) {
     if (!started || paused) return;
-    if (!peer && shop.active()) return;
-    const local = shop.active() ? { x: 0, y: 0, angle } : input(dt);
+    const viewing = shop.active() || leaders.active();
+    if (!peer && viewing) return;
+    const local = viewing ? { x: 0, y: 0, angle, pitch } : input(dt);
     const due = t - netTick >= 50;
     if (due) netTick = t;
     if (remote()) {
@@ -526,7 +558,10 @@
       notify(events);
       if (host) broadcast({ t: 'events', round, events });
     }
+    if (world.phase === 'next' || world.phase === 'won') leaders.save(world);
     if (world.phase === 'next') {
+      // Guests need the completed floor's time before receiving the new map.
+      if (host) broadcast(snapshot());
       startFloor(world.floor + 1);
       return;
     }
@@ -578,6 +613,8 @@
       const node = $(selector);
       if (node.textContent !== text) node.textContent = text;
     }
+    leaders.refresh();
+    set('#myNick', p.nick || '');
     set('#floor', 'ЭТАЖ ' + String(n).padStart(3, '0'));
     const title = Hotel.special[n]?.[0] || Hotel.name(world.monsters[0].kind);
     set('#theme', title + (n === 13 ? ' · круг ' + (world.loop + 1) : '') + (peer ? ' · Ты №' + p.slot : ''));
@@ -607,7 +644,7 @@
         'впереди слева',
       ][((Math.round((a * 4) / Math.PI) % 8) + 8) % 8];
       rescue =
-        'Спаси игрока ' + waiting.slot + ' · ' + dir + ', ' + Math.ceil(Hotel.distance(p, waiting)) + ' м';
+        'Спаси · ' + Hotel.label(waiting) + ' · ' + dir + ', ' + Math.ceil(Hotel.distance(p, waiting)) + ' м';
     }
     set('#rescue', rescue);
     const condition =
@@ -631,8 +668,8 @@
           ? ''
           : world.time < 7
             ? touchScreen.matches
-              ? 'Слева ходи · справа поворачивайся'
-              : 'WASD · обзор перетаскиванием или ← → · F фонарь'
+              ? 'Слева ходи · справа смотри в любую сторону'
+              : 'WASD · обзор мышью или ← ↑ ↓ → · R выровнять · F фонарь'
             : !p.lamp && n === 66
               ? touchScreen.matches
                 ? 'Нажми на значок фонаря'
@@ -648,8 +685,14 @@
     paused = !peer && open;
     resetControls();
   }
-  $('#panel').onclick = $('#resume').onclick = panel;
+  bindControl($('#panel'), panel);
+  $('#resume').onclick = panel;
   $('#exit').onclick = mainMenu;
+  $('#showLeaders').onclick = openLeaders;
+  $('#centerLook').onclick = () => {
+    pitch = 0;
+    panel();
+  };
   // A second finger can press a button while the first is still moving.
   // Browsers can suppress click after a drag or multi-touch gesture.
   function bindControl(button, activate) {
@@ -668,6 +711,10 @@
     quietStep = !quietStep;
   });
   window.addEventListener('keydown', (e) => {
+    if (leaders.active()) {
+      if (e.code === 'KeyL' && !e.repeat) leaders.close();
+      return;
+    }
     if (shop.active()) {
       if (!e.repeat && ['Escape', 'KeyB'].includes(e.code)) shop.close();
       return;
@@ -675,6 +722,11 @@
     if (!started) return;
     if (e.code === 'Escape' && !e.repeat) {
       panel();
+      return;
+    }
+    if (e.code === 'KeyL' && !e.repeat) return openLeaders();
+    if (e.code === 'KeyR') {
+      pitch = 0;
       return;
     }
     if (paused) return;
@@ -702,7 +754,8 @@
   game.addEventListener(
     'wheel',
     (e) => {
-      if (!started || paused || shop.active() || !$('#options').hidden || !e.deltaY) return;
+      if (!started || paused || shop.active() || leaders.active() || !$('#options').hidden || !e.deltaY)
+        return;
       e.preventDefault();
       shop.scroll(e.deltaY);
     },
@@ -722,8 +775,10 @@
   canvas.addEventListener('pointermove', (e) => {
     const touch = touches.get(e.pointerId);
     if (!touch) return;
-    if (!touch.move && !world.players[me()].hidden && !world.players[me()].caught)
+    if (!touch.move && !world.players[me()].hidden && !world.players[me()].caught) {
       angle += (e.clientX - touch.x) * 0.006;
+      pitch = Hotel.clampPitch(pitch - (e.clientY - touch.y) * 0.0045);
+    }
     touch.x = e.clientX;
     touch.y = e.clientY;
   });
@@ -731,6 +786,7 @@
     canvas.addEventListener(event, (e) => touches.delete(e.pointerId));
   function endScreen(title, text, retry) {
     shop.close();
+    leaders.close();
     started = false;
     paused = false;
     resetControls();
@@ -744,7 +800,8 @@
       text +
       '</p><div class="menu">' +
       (retry ? '<button class="primary" id="retry">Повторить этаж</button>' : '') +
-      '<button id="back">Главное меню</button></div>';
+      '<button id="leadersMenu">Таблица лидеров</button><button id="back">Главное меню</button></div>';
+    $('#leadersMenu').onclick = openLeaders;
     if (retry) $('#retry').onclick = () => startFloor(retry);
     $('#back').onclick = mainMenu;
   }
@@ -775,7 +832,7 @@
     'Преследует по коридорам. Сверни за угол и крадись.',
     'Ищи настоящую дверь с номером этажа.',
     'Источник повторений. Собери три ключа.',
-    'Копирует номер и скин друга. В одиночку встречается на 41-м и 99-м этажах. Направь на него луч фонаря, чтобы остановить.',
+    'Копирует ник, номер и скин друга. В одиночку встречается на 41-м и 99-м этажах. Направь на него луч фонаря, чтобы остановить.',
   ];
   function records(badges) {
     const entries = badges
@@ -827,16 +884,30 @@
  <h1 class="brand">100 этажей</h1>
  <div class="subtitle">Не оглядывайся</div>
  <div class="menu">
+  <label class="nickname">Ник<input id="nickname" autocomplete="off" spellcheck="false" maxlength="16" placeholder="Придумай ник" /></label>
   <button class="primary" id="start">Новая игра</button>
   <button id="continueGame">Продолжить</button>
   <button class="half" id="createMenu">Создать комнату</button>
   <button class="half" id="joinMenu">Присоединиться</button>
-  <button id="shopMenu">Магазин</button>
+  <button class="half" id="shopMenu">Магазин</button>
+  <button class="half" id="leadersMenu">Таблица лидеров</button>
   <button class="half" id="best">Бестиарий</button>
   <button class="half" id="badges">Достижения</button>
   <a class="story-link" href="./demo/">Сюжетная демоверсия</a>
  </div>
  <p class="instructions">Один или в комнате до 4 игроков<br>Свети фонарём на знаки домика, чтобы найти тайник.</p>`;
+    const field = $('#nickname');
+    field.value = nick;
+    field.oninput = () => {
+      nick = Hotel.nickname(field.value);
+      try {
+        localStorage.setItem(nickSlot, nick);
+      } catch {}
+    };
+    field.onblur = () => {
+      field.value = nick;
+    };
+    $('#leadersMenu').onclick = openLeaders;
     const checkpoint = savedFloor();
     $('#continueGame').hidden = !checkpoint;
     $('#continueGame').textContent = 'Продолжить · этаж ' + checkpoint;
@@ -872,7 +943,7 @@
     if (started && t - painted >= 30) {
       painted = t;
       hud();
-      draw(world, me(), angle);
+      draw(world, me(), angle, pitch);
     }
     requestAnimationFrame(frame);
   }

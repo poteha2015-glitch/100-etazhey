@@ -451,9 +451,10 @@ const Hotel = (() => {
       return { ...best, drawer, value: drawer ? 6 : 3, got: false };
     });
   }
-  function collect(w, o) {
+  function collect(w, o, p) {
     if (o.got) return;
     o.got = true;
+    p.stats.coins += o.value;
     for (const member of actors(w))
       if (member.bag) member.bag.coins = Math.min(999999, member.bag.coins + o.value);
     event(w, '+' + o.value + (o.drawer ? ' монет из тумбочки' : ' монеты') + (w.coop ? ' каждому' : ''));
@@ -468,12 +469,32 @@ const Hotel = (() => {
       { 13: [10, 2], 25: [5, 10], 41: [5, 10], 66: [5, 11], 99: [6, 12] }[w.floor] || [13, 5],
     );
   }
-  function join(w, id, bag = gear.restore()) {
+  function nickname(value) {
+    if (typeof value !== 'string') return '';
+    return value
+      .slice(0, 64)
+      .normalize('NFC')
+      .replace(/[^\p{L}\p{N} _-]/gu, '')
+      .trim()
+      .replace(/ +/g, ' ')
+      .slice(0, 16)
+      .trim();
+  }
+  function label(p) {
+    return p.nick ? p.nick + ' №' + p.slot : 'Игрок ' + p.slot;
+  }
+  function clampPitch(value) {
+    return Number.isFinite(value) ? Math.max(-Math.PI / 3, Math.min(Math.PI / 3, value)) : 0;
+  }
+  function join(w, id, bag = gear.restore(), nick = '') {
     if (w.players[id] || actors(w).length >= 4) return;
     const slot = [1, 2, 3, 4].find((n) => actors(w).every((v) => v.slot !== n));
     w.players[id] = {
       ...w.spawn,
       angle: 0,
+      pitch: 0,
+      nick: nickname(nick),
+      stats: { keys: 0, rescues: 0, coins: 0 },
       slot,
       bag,
       speed: 0,
@@ -501,14 +522,13 @@ const Hotel = (() => {
     if (!p || p.caught || w.phase !== 'playing') return null;
     if (p.hidden) return { type: 'exit', label: 'Выйти из шкафа' };
     const friend = actors(w).find((o) => o.caught && near(w, p, o, 1.55));
-    if (friend) return { type: 'rescue', friend, label: 'Спасти игрока ' + friend.slot };
+    if (friend) return { type: 'rescue', friend, label: 'Спасти · ' + label(friend) };
     if (!w.open) {
       const panel = w.panels.find((o) => near(w, p, o, 1.18));
       if (panel) {
         const spot = { x: panel.x, y: panel.y - 0.49 };
         // Up close, the panel spans a wider angle than a distant target.
-        const facing =
-          (spot.x - p.x) * Math.cos(p.angle) + (spot.y - p.y) * Math.sin(p.angle) > 0.8 * distance(p, spot);
+        const facing = aimedAt(p, spot, 0.8);
         if (p.lamp && facing) return { type: 'secret', label: 'Сдвинуть стену' };
         if (facing || !w.closets.some((o) => near(w, p, o, 1.32)))
           return { type: 'mark', label: 'Направь луч на домик' };
@@ -520,8 +540,9 @@ const Hotel = (() => {
     if (w.closets.some((o) => near(w, p, o, 1.32))) return { type: 'hide', label: 'Спрятаться' };
     return null;
   }
-  function takeKey(w, k) {
+  function takeKey(w, k, p) {
     k.got = true;
+    p.stats.keys++;
     const n = count(w);
     event(
       w,
@@ -548,7 +569,7 @@ const Hotel = (() => {
     } else if (id === 'pass') {
       const key = activeKeys(w)[0];
       if (!key) return event(w, 'Сейчас отмычка не нужна.', p);
-      takeKey(w, key);
+      takeKey(w, key, p);
     } else if (id === 'return') {
       if (distance(p, w.spawn) < 1) return event(w, 'Ты уже у входа.', p);
       Object.assign(p, w.spawn);
@@ -572,7 +593,7 @@ const Hotel = (() => {
     const target = actionTarget(w, p);
     switch (target?.type) {
       case 'drawer':
-        return collect(w, target.drawer);
+        return collect(w, target.drawer, p);
       case 'exit':
         p.hidden = false;
         return;
@@ -582,9 +603,10 @@ const Hotel = (() => {
         p.moving = false;
         return;
       case 'rescue':
+        p.stats.rescues++;
         target.friend.caught = false;
         target.friend.shield = p.shield = 4;
-        event(w, 'Игрок ' + p.slot + ' спас игрока ' + target.friend.slot + '!');
+        event(w, label(p) + ' выручает ' + label(target.friend) + '!');
         event(w, null, p, 'rescue');
         return;
       case 'mark':
@@ -614,6 +636,7 @@ const Hotel = (() => {
     p.sneak = !!input.sneak || p.silence > 0;
     if (p.hidden || p.caught) return;
     if (Number.isFinite(input.angle)) p.angle = input.angle;
+    if (Number.isFinite(input.pitch)) p.pitch = clampPitch(input.pitch);
     const { x, y } = input;
     if (Number.isFinite(x) && Number.isFinite(y) && (x || y)) {
       const step =
@@ -642,8 +665,8 @@ const Hotel = (() => {
       event(w, 'Фонарь разряжен. Заряд восстанавливается.', p);
     }
     if (p.caught || p.hidden) return;
-    for (const o of w.loot) if (!o.drawer && !o.got && near(w, p, o, 0.68)) collect(w, o);
-    for (const k of activeKeys(w)) if (near(w, p, k, 0.68)) takeKey(w, k);
+    for (const o of w.loot) if (!o.drawer && !o.got && near(w, p, o, 0.68)) collect(w, o, p);
+    for (const k of activeKeys(w)) if (near(w, p, k, 0.68)) takeKey(w, k, p);
     for (const b of w.batteries)
       if (!b.got && p.charge < 90 && near(w, p, b, 0.7)) {
         b.got = true;
@@ -691,16 +714,14 @@ const Hotel = (() => {
     }
     return [];
   }
+  // Both the mark on the wall and the mimic's torso are at eye level.
+  function aimedAt(p, target, threshold) {
+    const forward = (target.x - p.x) * Math.cos(p.angle) + (target.y - p.y) * Math.sin(p.angle);
+    return forward * Math.cos(p.pitch ?? 0) > threshold * distance(p, target);
+  }
   function inBeam(w, p, m) {
     const d = distance(p, m);
-    return (
-      p.lamp &&
-      !p.caught &&
-      !p.hidden &&
-      d < 6 &&
-      (m.x - p.x) * Math.cos(p.angle) + (m.y - p.y) * Math.sin(p.angle) > 0.94 * d &&
-      linesClear(w, p, m)
-    );
+    return p.lamp && !p.caught && !p.hidden && d < 6 && aimedAt(p, m, 0.94) && linesClear(w, p, m);
   }
   function hunt(w, m, dt) {
     const players = actors(w),
@@ -773,7 +794,7 @@ const Hotel = (() => {
           w.killer = name(m.kind);
           return;
         }
-        event(w, 'Игрок ' + p.slot + ' в ловушке! Рядом нажми «Действие».');
+        event(w, label(p) + ' в ловушке! Рядом нажми «Действие».');
         m.alert = 0;
         m.path = [];
       }
@@ -819,6 +840,9 @@ const Hotel = (() => {
   }
   return {
     create,
+    nickname,
+    label,
+    clampPitch,
     join,
     leave,
     act,
