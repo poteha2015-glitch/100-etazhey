@@ -21,6 +21,40 @@
     quietStep = false;
   const me = () => peer?.id || 'solo';
   const remote = () => peer && !host;
+  const bagSlot = '100-etazhey-bag-v1';
+  let saved;
+  try {
+    saved = JSON.parse(localStorage.getItem(bagSlot));
+  } catch {}
+  let bag = Gear.restore(saved?.bag);
+  let search = Array.isArray(saved?.search?.got) ? saved.search : null;
+  let previousSave = '';
+  const shop = createShop({
+    profile: () => bag,
+    inRoom: () => !!peer,
+    bindControl,
+    reset: resetControls,
+    avatarSlot: () => (started ? world.players[me()]?.slot || 1 : 1),
+    useItem: (id) => action(id === 'lamp' ? 'lamp' : 'item:' + id),
+    purchase: (id) => {
+      if (remote()) {
+        broadcast({ t: 'act', button: 'buy:' + id, round });
+      } else {
+        shop.receipt(Gear.buy(bag, id));
+        storeProgress();
+      }
+    },
+  });
+  function storeProgress() {
+    if (started && !peer) search = { floor: world.floor, got: world.loot.map((o) => o.got) };
+    const value = JSON.stringify({ bag, search });
+    if (previousSave === value) return;
+    previousSave = value;
+    try {
+      localStorage.setItem(bagSlot, value);
+    } catch {}
+    shop.refresh();
+  }
   const saveSlot = '100-etazhey-main-checkpoint-v1';
   const badgeSlot = '100-etazhey-achievements-v1';
   function savedFloor() {
@@ -54,7 +88,10 @@
   function notify(events) {
     for (const e of events) {
       if (e.to && world.players[me()]?.slot !== e.to) continue;
-      if (e.text) tell('#toast', e.text);
+      if (e.text) {
+        if (shop.active()) shop.receipt(e.text);
+        else tell('#toast', e.text);
+      }
       if (e.award && Object.hasOwn(Hotel.achievements, e.award) && !earned.has(e.award)) {
         earned.add(e.award);
         try {
@@ -231,17 +268,26 @@
       loop,
       time,
       panelRow: grid[3],
+      searched: world.loot.map((o) => o.got),
+      freeze: world.freeze,
       monsters: monsters.map(({ x, y, kind, copy, reveal }) => ({ x, y, kind, copy, reveal })),
     };
   }
   function receive(m) {
     if (!Number.isInteger(m.floor) || m.floor < 1 || m.floor > 100 || !m.players?.[me()]) return;
+    if (!m.players[me()].bag) {
+      broadcast({ t: 'inventory', bag });
+      return;
+    }
     const fresh = !started || round !== m.round;
     if (fresh) {
       world = Hotel.create(m.floor, true);
       round = m.round;
     }
     world.grid[3] = m.panelRow;
+    world.loot.forEach((o, i) => (o.got = !!m.searched[i]));
+    world.freeze = m.freeze;
+    bag = Gear.restore(m.players[me()].bag);
     for (const key of [
       'players',
       'keys',
@@ -255,6 +301,8 @@
     ])
       world[key] = m[key];
     if (fresh) begin();
+    storeProgress();
+    if (world.players[me()].caught) shop.close();
     if (world.phase === 'won') finish();
   }
   function resetControls() {
@@ -263,6 +311,7 @@
     quietStep = false;
   }
   function begin() {
+    shop.close();
     started = true;
     paused = false;
     angle = 0;
@@ -275,16 +324,22 @@
     $('#exit').hidden = !!peer;
     voiceUI();
     tell('#toast', Hotel.special[world.floor]?.[1] || 'Найди три ключа и дверь с номером этажа.', 3500);
+    shop.refresh(true);
     hud();
   }
-  function startFloor(floor) {
+  function startFloor(floor, freshRun = false) {
     round++;
+    const retryLoot = peer && world?.phase === 'retry' && world.floor === floor ? world.loot : null;
     world = Hotel.create(floor, !!peer);
+    if (retryLoot) world.loot = retryLoot;
     inputs = Object.create(null);
-    Hotel.join(world, me());
-    for (const c of links) if (c.open) Hotel.join(world, c.peer);
+    if (!peer && !freshRun && floor === search?.floor)
+      world.loot.forEach((o, i) => (o.got = search.got[i] === true));
+    Hotel.join(world, me(), bag);
+    for (const c of links) if (c.open) Hotel.join(world, c.peer, c.inventory ?? null);
     begin();
     saveFloor(floor);
+    storeProgress();
     if (host) broadcast(snapshot());
   }
   function lobbyStatus(t) {
@@ -307,7 +362,7 @@
       if (host) {
         updateLobby();
         if (started) {
-          Hotel.join(world, c.peer);
+          Hotel.join(world, c.peer, null);
           send(c, snapshot());
           voicePublish();
         }
@@ -322,7 +377,13 @@
           voicePublish();
           return;
         }
-        if (!started || m.round !== round) return;
+        if (m.t === 'inventory' && started && !c.inventory && world.players[c.peer]) {
+          c.inventory = Gear.restore(m.bag);
+          world.players[c.peer].bag = c.inventory;
+          send(c, snapshot());
+          return;
+        }
+        if (!started || !c.inventory || m.round !== round) return;
         if (m.t === 'input') {
           inputs[c.peer] = { x: m.x, y: m.y, angle: m.angle, sneak: !!m.sneak, at: performance.now() };
         }
@@ -421,7 +482,10 @@
   function action(button) {
     if (!started || paused) return;
     if (remote()) broadcast({ t: 'act', button, round });
-    else Hotel.act(world, world.players[me()], button);
+    else {
+      Hotel.act(world, world.players[me()], button);
+      storeProgress();
+    }
   }
   function input(dt) {
     const p = world.players[me()];
@@ -444,7 +508,8 @@
   }
   function update(t, dt) {
     if (!started || paused) return;
-    const local = input(dt);
+    if (!peer && shop.active()) return;
+    const local = shop.active() ? { x: 0, y: 0, angle } : input(dt);
     const due = t - netTick >= 50;
     if (due) netTick = t;
     if (remote()) {
@@ -454,6 +519,8 @@
     for (const id in inputs) if (t - inputs[id].at > 500) delete inputs[id];
     inputs[me()] = local;
     Hotel.tick(world, inputs, dt);
+    if (world.players[me()].caught) shop.close();
+    if (world.events.length) storeProgress();
     if (world.events.length) {
       const events = world.events.splice(0);
       notify(events);
@@ -472,13 +539,45 @@
       if (t >= retryAt) startFloor(world.floor);
     }
   }
+  function guide(p) {
+    const target = Hotel.activeKeys(world);
+    if (!target.length) target.push(Hotel.count(world) === 3 ? world.door : { x: 16.5, y: 5.5 });
+    const paths = target
+      .map((o) => ({ o, path: Hotel.route(world, p, o) }))
+      .sort((a, b) => a.path.length - b.path.length);
+    const { o, path } = paths[0],
+      step = path[0] || o;
+    const a = Math.atan2(step.y - p.y, step.x - p.x) - angle;
+    const dir = ['вперёд', 'вправо', 'назад', 'влево'][((Math.round((a * 2) / Math.PI) % 4) + 4) % 4];
+    const label =
+      Hotel.count(world) === 3
+        ? 'Выход'
+        : world.floor === 13 && !Hotel.activeKeys(world).length
+          ? 'Новый круг'
+          : 'Ключ';
+    return label + ' · ' + dir + ' · ' + Math.ceil(p.compass) + ' с';
+  }
   function hud() {
     const p = world.players[me()];
     const n = world.floor;
-    const set = (selector, text) => {
+    const effects = [
+      ['Защита', p.shield],
+      ['Тишина', p.silence],
+      ['Скорость', p.speed],
+      ['Время замерло', world.freeze],
+    ];
+    set(
+      '#effects',
+      effects
+        .filter(([, t]) => t > 0)
+        .map(([v, t]) => v + ' ' + Math.ceil(t) + ' с')
+        .join(' · '),
+    );
+    set('#route', p.compass && !p.caught ? guide(p) : '');
+    function set(selector, text) {
       const node = $(selector);
       if (node.textContent !== text) node.textContent = text;
-    };
+    }
     set('#floor', 'ЭТАЖ ' + String(n).padStart(3, '0'));
     const title = Hotel.special[n]?.[0] || Hotel.name(world.monsters[0].kind);
     set('#theme', title + (n === 13 ? ' · круг ' + (world.loop + 1) : '') + (peer ? ' · Ты №' + p.slot : ''));
@@ -487,6 +586,8 @@
     $('#lamp').setAttribute('aria-pressed', String(p.lamp));
     $('#shift').setAttribute('aria-pressed', String(p.sneak));
     $('#lamp').disabled = p.hidden || p.caught;
+    $('#wallet').disabled = p.caught;
+    $('#belt').hidden = p.caught || p.hidden;
     $('#act').disabled = $('#shift').disabled = p.caught;
     set('#anomaly', world.anomaly ? 'Аномалия · ' + Hotel.anomalies[world.anomaly.kind] : '');
     const waiting = Object.values(world.players)
@@ -536,9 +637,7 @@
               ? touchScreen.matches
                 ? 'Нажми на значок фонаря'
                 : 'Включи фонарь · F'
-              : p.shield > 0
-                ? 'Защита · ' + Math.ceil(p.shield) + ' с'
-                : '',
+              : '',
     );
   }
   function panel() {
@@ -569,6 +668,10 @@
     quietStep = !quietStep;
   });
   window.addEventListener('keydown', (e) => {
+    if (shop.active()) {
+      if (!e.repeat && ['Escape', 'KeyB'].includes(e.code)) shop.close();
+      return;
+    }
     if (!started) return;
     if (e.code === 'Escape' && !e.repeat) {
       panel();
@@ -577,6 +680,18 @@
     if (paused) return;
     if (['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
     if (e.repeat) return;
+    if (e.code === 'KeyB' && !world.players[me()].caught) {
+      shop.open();
+      return;
+    }
+    if (/^Digit[1-9]$/.test(e.code)) {
+      shop.select(Number(e.code.slice(-1)) - 1);
+      return;
+    }
+    if (e.code === 'KeyQ') {
+      shop.activate();
+      return;
+    }
     keys.add(e.code);
     if (e.code === 'KeyE') action('use');
     if (e.code === 'KeyF') action('lamp');
@@ -584,6 +699,15 @@
   window.addEventListener('keyup', (e) => keys.delete(e.code));
   window.addEventListener('blur', resetControls);
   const canvas = $('#view');
+  game.addEventListener(
+    'wheel',
+    (e) => {
+      if (!started || paused || shop.active() || !$('#options').hidden || !e.deltaY) return;
+      e.preventDefault();
+      shop.scroll(e.deltaY);
+    },
+    { passive: false },
+  );
   canvas.addEventListener('pointerdown', (e) => {
     if (!started || paused || !$('#options').hidden) return;
     canvas.setPointerCapture(e.pointerId);
@@ -606,6 +730,7 @@
   for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
     canvas.addEventListener(event, (e) => touches.delete(e.pointerId));
   function endScreen(title, text, retry) {
+    shop.close();
     started = false;
     paused = false;
     resetControls();
@@ -650,7 +775,7 @@
     'Преследует по коридорам. Сверни за угол и крадись.',
     'Ищи настоящую дверь с номером этажа.',
     'Источник повторений. Собери три ключа.',
-    'Копирует номер и цвет друга. В одиночку встречается на 41-м и 99-м этажах. Направь на него луч фонаря, чтобы остановить.',
+    'Копирует номер и скин друга. В одиночку встречается на 41-м и 99-м этажах. Направь на него луч фонаря, чтобы остановить.',
   ];
   function records(badges) {
     const entries = badges
@@ -664,14 +789,18 @@
       (badges ? 'Достижения' : 'Бестиарий') +
       '</h1><div class="subtitle">' +
       (badges ? earned.size + ' из ' + entries.length : 'Обитатели отеля') +
-      '</div><div class="menu">' +
+      '</div><div class="menu" ' +
+      (badges ? '' : 'id="creatures"') +
+      '>' +
       entries
         .map(([id, [title, description]]) => {
           const done = badges && earned.has(id);
           return (
             '<p class="record ' +
             (done ? 'done' : '') +
-            '"><b>' +
+            '">' +
+            (badges ? '' : '<canvas width="440" height="336" data-kind="' + (id + 1) + '"></canvas>') +
+            '<b>' +
             (done ? '✓ ' : '') +
             title +
             '</b>' +
@@ -681,6 +810,7 @@
         })
         .join('') +
       '<button id="back">Назад</button></div>';
+    if (!badges) illustrateRecords();
     cover.scrollTop = 0;
     $('#back').onclick = mainMenu;
   }
@@ -701,6 +831,7 @@
   <button id="continueGame">Продолжить</button>
   <button class="half" id="createMenu">Создать комнату</button>
   <button class="half" id="joinMenu">Присоединиться</button>
+  <button id="shopMenu">Магазин</button>
   <button class="half" id="best">Бестиарий</button>
   <button class="half" id="badges">Достижения</button>
   <a class="story-link" href="./demo/">Сюжетная демоверсия</a>
@@ -709,8 +840,10 @@
     const checkpoint = savedFloor();
     $('#continueGame').hidden = !checkpoint;
     $('#continueGame').textContent = 'Продолжить · этаж ' + checkpoint;
-    async function solo(n) {
-      startFloor(n);
+    $('#shopMenu').onclick = () => shop.open();
+    shop.refresh(true);
+    async function solo(n, freshRun = false) {
+      startFloor(n, freshRun);
       try {
         if (!document.fullscreenElement) await game.requestFullscreen();
         if (screen.orientation?.lock) await screen.orientation.lock('landscape');
@@ -718,7 +851,7 @@
     }
     $('#start').onclick = () => {
       if (checkpoint > 1 && !confirm('Начать заново? Сохранённый этаж будет заменён.')) return;
-      solo(1);
+      solo(1, true);
     };
     $('#continueGame').onclick = () => solo(checkpoint);
     $('#best').onclick = () => records(false);

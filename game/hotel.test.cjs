@@ -253,3 +253,111 @@ test('players share pickups and exactly one mimic stays until the last guest lea
   H.leave(w, 'four');
   assert.equal(w.monsters.filter((m) => m.kind === H.twinKind).length, 0);
 });
+
+const Gear = require('./gear.js');
+
+test('every floor has four reachable coins and two searchable drawers, each paid only once', () => {
+  for (let floor = 1; floor <= 100; floor++) {
+    const { w, p } = setup(floor);
+    assert.equal(w.loot.length, 6);
+    assert.equal(w.loot.filter((o) => o.drawer).length, 2);
+    assert.equal(new Set(w.loot.map((o) => o.x + ',' + o.y)).size, 6);
+    for (const o of w.loot) {
+      assert.ok(H.route(w, w.spawn, o).length > 0);
+      Object.assign(p, { x: o.x, y: o.y });
+      H.tick(w, {}, 0.01);
+      if (o.drawer) {
+        assert.equal(o.got, false);
+        assert.equal(H.actionTarget(w, p).type, 'drawer', 'floor ' + floor);
+        H.act(w, p, 'use');
+        H.act(w, p, 'use');
+      }
+      assert.equal(o.got, true);
+    }
+    assert.equal(p.bag.coins, 24);
+  }
+});
+
+test('team pickups do not double count and shopping spends only the buyer’s coins', () => {
+  const { w, p, q } = setup(1, true);
+  Object.assign(p, w.loot[0]);
+  Object.assign(q, w.loot[0]);
+  H.tick(w, {}, 0.01);
+  assert.equal(p.bag.coins, 3);
+  assert.equal(q.bag.coins, 3);
+  H.act(w, q, 'buy:shield');
+  assert.equal(q.bag.stock.shield, 0);
+  H.act(w, q, 'buy:cell');
+  H.act(w, q, 'buy:cell');
+  assert.equal(q.bag.coins, 0);
+  assert.equal(q.bag.stock.cell, 1);
+  assert.equal(p.bag.coins, 3);
+  assert.equal(p.bag.stock.cell, 0);
+  H.act(w, q, 'item:cell');
+  assert.equal(q.bag.stock.cell, 1);
+  q.charge = 1;
+  H.act(w, q, 'item:cell');
+  assert.equal(q.charge, 100);
+  assert.equal(q.bag.stock.cell, 0);
+});
+
+test('effects expire, cannot be stacked, and survive neither a reset nor a floor transition', () => {
+  const { w, p } = setup();
+  p.shield = 0;
+  for (const id of ['shield', 'speed', 'silence', 'compass', 'freeze']) {
+    p.bag.stock[id] = 2;
+    H.act(w, p, 'item:' + id);
+    H.act(w, p, 'item:' + id);
+    assert.equal(p.bag.stock[id], 1);
+    assert.ok((id === 'freeze' ? w : p)[id] > 0);
+  }
+  const before = { ...w.monsters[0] };
+  H.tick(w, { one: { x: 1, y: 0 } }, 0.05);
+  assert.ok(p.x > 1.7 && p.sneak);
+  assert.deepEqual(w.monsters[0], before);
+  const next = H.create(2);
+  H.join(next, 'one', p.bag);
+  assert.equal(next.players.one.speed, 0);
+  assert.equal(next.players.one.bag.stock.speed, 1);
+  for (let i = 0; i < 510; i++) H.tick(w, { one: { sneak: true } }, 0.05);
+  for (const id of ['shield', 'speed', 'silence', 'compass']) assert.equal(p[id], 0);
+  assert.equal(w.freeze, 0);
+});
+
+test('lockpicks respect loop progress, and the lift button cannot be wasted at spawn', () => {
+  const { w, p } = setup(13);
+  p.bag.stock.pass = 2;
+  H.act(w, p, 'item:pass');
+  H.act(w, p, 'item:pass');
+  assert.equal(H.count(w), 1);
+  assert.equal(p.bag.stock.pass, 1);
+  p.bag.stock.return = 1;
+  H.act(w, p, 'item:return');
+  assert.equal(p.bag.stock.return, 1);
+  p.x = 15;
+  H.act(w, p, 'item:return');
+  assert.equal(p.x, w.spawn.x);
+  assert.equal(p.bag.stock.return, 0);
+});
+
+test('cosmetics are permanent, switching is free, and corrupt save values are discarded', () => {
+  const bag = Gear.restore({ coins: 64 });
+  Gear.buy(bag, 'royal');
+  assert.equal(bag.coins, 9);
+  assert.equal(bag.skin, 'royal');
+  Gear.buy(bag, 'classic');
+  assert.equal(bag.skin, 'classic');
+  Gear.buy(bag, 'royal');
+  assert.equal(bag.coins, 9);
+  const copy = Gear.restore(JSON.parse(JSON.stringify(bag)));
+  assert.deepEqual(copy, bag);
+  Gear.buy(copy, 'unknown');
+  assert.deepEqual(copy, bag);
+  const invalid = Gear.restore({
+    coins: -10,
+    skin: 'royal',
+    owned: ['none'],
+    stock: { cell: -3, pass: 2.5 },
+  });
+  assert.deepEqual(invalid, Gear.restore());
+});
