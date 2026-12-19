@@ -407,7 +407,7 @@ function HotelView(canvas) {
   // Sample floor and ceiling at half resolution, projecting each row onto the map.
   const planeCanvas = document.createElement('canvas'),
     pc = planeCanvas.getContext('2d');
-  function drawPlanes(focal, ca, sa, p, floor, dark) {
+  function drawPlanes(focal, ca, sa, p, floor, dark, horizon) {
     const width = W / 2,
       height = H / 2;
     if (planeCanvas.width !== width || planeCanvas.height !== height) {
@@ -418,8 +418,10 @@ function HotelView(canvas) {
     const school = floor === 25,
       red = floor === 99,
       purple = floor === 41;
-    for (let y = 0; y < height / 2; y++) {
-      const d = (focal * 0.825) / (height - 2 * y),
+    for (let y = 0; y < height; y++) {
+      const delta = horizon - (y * 2 + 1);
+      const ceiling = delta > 0;
+      const d = Math.min(40, (focal * 0.825) / Math.max(0.001, Math.abs(delta))),
         k = Math.max(0.08, 1 - d * 0.09);
       let wx = p.x + d * (ca + (sa * width) / focal),
         wy = p.y + d * (sa - (ca * width) / focal);
@@ -428,37 +430,38 @@ function HotelView(canvas) {
           v = wy - Math.floor(wy);
         const seam = u < 0.023 || v < 0.023;
         const edge = (u > 0.05 && u < 0.07) || (v > 0.05 && v < 0.07);
-        const bulb =
-          !dark &&
-          Math.floor(wx) % 3 === 1 &&
-          Math.floor(wy) % 3 === 1 &&
-          u > 0.1 &&
-          u < 0.9 &&
-          v > 0.3 &&
-          v < 0.7;
-        const top = bulb ? 279 * k + 55 : (seam ? 47 : edge ? 92 : 122) * k;
-        const rug = school
-          ? (Math.floor(wx) + Math.floor(wy)) % 2 === 0
-            ? 108
-            : 72
-          : (edge ? 133 : seam ? 72 : 87) + ((x * 13 + y * 7) % 11);
-        const value = rug * k;
-        let i = (x + y * width) * 4;
-        data[i] = top;
-        data[i + 1] = top * (red ? 0.46 : 0.9);
-        data[i + 2] = top * (purple ? 1 : school ? 0.82 : 0.7);
-        data[i + 3] = 255;
-        i = (x + (height - y - 1) * width) * 4;
-        data[i] = value;
-        data[i + 1] = value * (red ? 0.3 : school ? 1.06 : 0.68);
-        data[i + 2] = value * (purple ? 0.86 : school ? 0.92 : 0.46);
+        const i = (x + y * width) * 4;
+        if (ceiling) {
+          const bulb =
+            !dark &&
+            Math.floor(wx) % 3 === 1 &&
+            Math.floor(wy) % 3 === 1 &&
+            u > 0.1 &&
+            u < 0.9 &&
+            v > 0.3 &&
+            v < 0.7;
+          const top = bulb ? 279 * k + 55 : (seam ? 47 : edge ? 92 : 122) * k;
+          data[i] = top;
+          data[i + 1] = top * (red ? 0.46 : 0.9);
+          data[i + 2] = top * (purple ? 1 : school ? 0.82 : 0.7);
+        } else {
+          const rug = school
+            ? (Math.floor(wx) + Math.floor(wy)) % 2 === 0
+              ? 108
+              : 72
+            : (edge ? 133 : seam ? 72 : 87) + ((x * 13 + y * 7) % 11);
+          const value = rug * k;
+          data[i] = value;
+          data[i + 1] = value * (red ? 0.3 : school ? 1.06 : 0.68);
+          data[i + 2] = value * (purple ? 0.86 : school ? 0.92 : 0.46);
+        }
         data[i + 3] = 255;
       }
     }
     pc.putImageData(planes, 0, 0);
     ctx.drawImage(planeCanvas, 0, 0, W, H);
   }
-  function draw(world, id, angle) {
+  function draw(world, id, angle, pitch = 0) {
     const p = world.players[id],
       floor = world.floor;
     if (!p || !W || !H) return;
@@ -474,7 +477,9 @@ function HotelView(canvas) {
       ca = Math.cos(angle),
       sa = Math.sin(angle);
     const depth = new Float32Array(W);
-    drawPlanes(focal, ca, sa, p, floor, dark);
+    // Project every surface and sprite relative to the same moving horizon.
+    const horizon = H / 2 + focal * Math.tan(pitch);
+    drawPlanes(focal, ca, sa, p, floor, dark, horizon);
     for (let x = 0; x < W; x += 2) {
       let cam = (x - W / 2) / focal,
         rx = ca - sa * cam,
@@ -506,7 +511,7 @@ function HotelView(canvas) {
       d = Math.max(0.04, d);
       depth[x] = depth[x + 1] = d;
       const h = (focal * 1.65) / d;
-      const top = (H - h) / 2 + (ripple && !reduced ? Math.sin(x * 0.028 + time * 3) * H * 0.028 : 0);
+      const top = horizon - h / 2 + (ripple && !reduced ? Math.sin(x * 0.028 + time * 3) * H * 0.028 : 0);
       const u = side === 0 ? p.y + d * ry : p.x + d * rx,
         strip = Math.floor((u - Math.floor(u)) * 256);
       const tx = (side === 0 ? rx > 0 : ry < 0) ? strip : 255 - strip;
@@ -549,7 +554,7 @@ function HotelView(canvas) {
         w = h * 0.55;
       const offset =
         { coin: 0.45, key: 0.26, mirage: 0.26, battery: 0.26, clock: 1, board: 0.88 }[type] ?? size / 2;
-      const cy = H / 2 + unit * (0.825 - offset);
+      const cy = horizon + unit * (0.825 - offset);
       ctx.save();
       ctx.translate(sx, cy);
       ctx.textAlign = 'center';
@@ -568,9 +573,10 @@ function HotelView(canvas) {
         ctx.shadowBlur = 3;
         ctx.font = 'bold ' + Math.max(11, Math.min(18, h * 0.13)) + 'px system-ui';
         ctx.fillText(
-          o.caught ? 'СПАСТИ · ' + o.slot : o.reveal ? 'ДВОЙНИК' : 'ИГРОК ' + o.slot,
+          o.caught ? 'СПАСТИ · ' + Hotel.label(o) : o.reveal ? 'ДВОЙНИК' : Hotel.label(o),
           0,
           -h * (o.caught ? 0.09 : 0.54) - 10,
+          Math.min(W * 0.48, 190),
         );
       } else if (type === 'battery') {
         ctx.fillStyle = '#a5ece6';
@@ -697,16 +703,11 @@ function HotelView(canvas) {
       ...Object.values(world.players)
         .filter((o) => o !== p && !o.hidden)
         .map((o) => ({ ...o, type: 'person' })),
-      ...world.monsters.map((o) =>
-        o.kind === Hotel.twinKind
-          ? {
-              ...o,
-              slot: o.copy,
-              bag: Object.values(world.players).find((v) => v.slot === o.copy)?.bag,
-              type: 'person',
-            }
-          : { ...o, type: 'shadow' },
-      ),
+      ...world.monsters.map((o) => {
+        if (o.kind !== Hotel.twinKind) return { ...o, type: 'shadow' };
+        const copy = Object.values(world.players).find((v) => v.slot === o.copy);
+        return { ...o, slot: o.copy, nick: copy?.nick, bag: copy?.bag, type: 'person' };
+      }),
     ];
     if (floor !== 13 || Hotel.count(world) === 3) sprites.push({ ...world.door, type: 'door' });
     if (world.anomaly?.kind === 'mirage')

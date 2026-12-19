@@ -135,7 +135,9 @@ test('a guest spawns a mimic that copies another slot until exposed by the beam'
   H.tick(w, {}, 0.03);
   assert.equal(m.reveal, 0);
   p.angle = 0;
-  H.tick(w, {}, 0.03);
+  H.tick(w, { one: { pitch: Math.PI / 3 } }, 0.03);
+  assert.equal(m.reveal, 0);
+  H.tick(w, { one: { pitch: 0 } }, 0.03);
   assert.ok(m.reveal > 0);
   assert.ok(earned(w, 'twin', p));
   const x = m.x,
@@ -360,4 +362,77 @@ test('cosmetics are permanent, switching is free, and corrupt save values are di
     stock: { cell: -3, pass: 2.5 },
   });
   assert.deepEqual(invalid, Gear.restore());
+});
+
+const Leaders = require('./leaders.js');
+
+test('custom names are normalized, bounded and distinguished by slot', () => {
+  const w = H.create(1, true);
+  H.join(w, 'one', undefined, ' <Ёж>  М_4-2!  ');
+  H.join(w, 'two', undefined, 'Ёж М_4-2');
+  H.join(w, 'three', undefined, 42);
+  assert.equal(H.label(w.players.one), 'Ёж М_4-2 №1');
+  assert.equal(H.label(w.players.two), 'Ёж М_4-2 №2');
+  assert.equal(H.label(w.players.three), 'Игрок 3');
+  assert.equal(H.nickname('!'.repeat(12)), '');
+  assert.equal(H.nickname('я'.repeat(80)), 'я'.repeat(16));
+});
+
+test('looking up and down is bounded and independent of walking', () => {
+  const { w, p } = setup();
+  const x = p.x;
+  assert.equal(p.pitch, 0);
+  H.tick(w, { one: { pitch: 8 } }, 0.02);
+  assert.equal(p.pitch, Math.PI / 3);
+  assert.equal(p.x, x);
+  H.tick(w, { one: { pitch: -8, x: 1, y: 0 } }, 0.02);
+  assert.equal(p.pitch, -Math.PI / 3);
+  assert.equal(p.x, x + 0.05);
+  H.tick(w, { one: { pitch: NaN } }, 0.02);
+  assert.equal(p.pitch, -Math.PI / 3);
+  Object.assign(p, w.panels[0], { lamp: true, angle: -Math.PI / 2 });
+  assert.notEqual(H.actionTarget(w, p)?.type, 'secret');
+  H.tick(w, { one: { pitch: 0 } }, 0.02);
+  assert.equal(H.actionTarget(w, p)?.type, 'secret');
+});
+
+test('the room board credits the finder, not all recipients of the loot', () => {
+  const { w, p, q } = setup(1, true);
+  Object.assign(p, w.loot[0]);
+  Object.assign(q, w.loot[0]);
+  H.tick(w, {}, 0.01);
+  assert.equal(p.bag.coins, q.bag.coins);
+  assert.equal(p.stats.coins, 3);
+  assert.equal(q.stats.coins, 0);
+  Object.assign(q, w.keys[0]);
+  H.tick(w, {}, 0.01);
+  Object.assign(p, { caught: true, x: q.x, y: q.y });
+  H.act(w, q, 'use');
+  assert.deepEqual(q.stats, { keys: 1, rescues: 1, coins: 0 });
+  assert.deepEqual(
+    Leaders.room([p, q]).map((r) => [r.slot, r.points]),
+    [
+      [2, 25],
+      [1, 3],
+    ],
+  );
+});
+
+test('records keep the highest completed floor per name and break ties with floor time', () => {
+  const rows = [
+    { nick: 'Лиса', floor: 2, ms: 14000 },
+    { nick: 'Кот', floor: 2, ms: 13000 },
+    { nick: 'лисА', floor: 1, ms: 1000 },
+    { nick: 'Лиса', floor: 2, ms: 12500 },
+    { nick: 'Барс', floor: 3, ms: 65040 },
+    { nick: 'Ошибка', floor: 101, ms: 1 },
+    { nick: 'Ошибка', floor: 100, ms: -10 },
+    null,
+  ];
+  assert.deepEqual(Leaders.best(rows), [rows[4], rows[3], rows[1]]);
+  assert.equal(Leaders.clock(65040), '1:05.04');
+  assert.equal(
+    Leaders.best(Array.from({ length: 40 }, (_, i) => ({ nick: 'A' + i, floor: 1, ms: i }))).length,
+    30,
+  );
 });

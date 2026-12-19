@@ -179,7 +179,7 @@ button:disabled {
   color: #bea990;
   margin-top: 18px;
 }
-#cover input {
+#roomcode {
   font-size: 22px;
   text-align: center;
   letter-spacing: 0.26em;
@@ -592,7 +592,8 @@ kbd {
 #balance {
   font-size: 19px;
 }
-#closeShop {
+#closeShop,
+#closeLeaders {
   font: 26px/1 system-ui;
   padding: 0;
   width: 44px;
@@ -879,7 +880,8 @@ kbd {
     font-size: 24px;
   }
   .tabs button,
-  #closeShop {
+  #closeShop,
+  #closeLeaders {
     min-height: 34px;
   }
   #receipt {
@@ -895,5 +897,214 @@ kbd {
   #hint,
   #play:has(#applyItem:not([hidden])) #hint {
     bottom: 107px;
+  }
+}
+
+.nickname {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 16px;
+  font-weight: 650;
+  color: var(--gold);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: #100e0dc7;
+}
+.nickname:focus-within {
+  border-color: var(--gold);
+}
+#nickname {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--cream);
+  padding: 9px 0;
+}
+#nickname::placeholder {
+  color: #b9a998;
+  font-weight: 400;
+}
+.identity,
+.identity > div {
+  min-width: 0;
+}
+#myNick,
+#theme {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#myNick {
+  color: var(--gold);
+  font-weight: 650;
+}
+#leaders:not([open]) {
+  display: none;
+}
+#leaders {
+  padding: 0;
+  width: min(600px, calc(100vw - 20px));
+  height: fit-content;
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  color: var(--cream);
+}
+#leaders::backdrop {
+  background: #080605d9;
+  backdrop-filter: blur(6px);
+}
+#leaders .tabs:has(#roomTab[hidden]) {
+  display: none;
+}
+#leaders .rules {
+  font-size: 14px;
+  line-height: 1.55;
+  color: #dfcfb7;
+  margin: 6px 24px 18px;
+}
+#leaders .tabs:not(:has(#roomTab[hidden])) + .rules {
+  margin-top: 14px;
+}
+.ranks {
+  overflow: auto;
+  margin: 0 20px 20px;
+  font-variant-numeric: tabular-nums;
+}
+.ranks table {
+  width: 100%;
+  border-spacing: 0;
+  font-size: 14px;
+  text-align: right;
+}
+.ranks th,
+.ranks td {
+  padding: 12px 8px;
+  border-bottom: 1px solid #e8c68b24;
+}
+.ranks th {
+  position: sticky;
+  top: 0;
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  color: #dcc4a1;
+  background: #30241a;
+}
+.ranks tr > :first-child {
+  text-align: center;
+  width: 36px;
+}
+.ranks tr > :nth-child(2) {
+  text-align: left;
+  overflow-wrap: anywhere;
+  font-weight: 650;
+}
+.ranks tbody tr:first-child {
+  background: #d8933514;
+  color: #ffda8f;
+}
+.ranks tbody tr:nth-child(2) td:first-child {
+  color: #ced9e4;
+}
+.ranks tbody tr:nth-child(3) td:first-child {
+  color: #db9460;
+}
+.live .ranks td:last-child {
+  font-weight: 750;
+  color: #ffda8f;
+}
+.no-results {
+  padding: 26px 12px 36px;
+  text-align: center;
+  font-size: 14px;
+  color: #d5c7b4;
+  border-top: 1px solid var(--rule);
+}
+.no-results svg {
+  color: var(--gold);
+}
+.no-results b {
+  display: block;
+  font-size: 17px;
+  color: var(--cream);
+  margin: 10px 0 6px;
+}
+@media (max-width: 550px) {
+  #leaders header {
+    gap: 4px;
+    padding: 10px 12px;
+  }
+  #leaders h2 {
+    font-size: clamp(20px, 5.7vw, 27px);
+  }
+  #leaders .rules {
+    margin: 4px 12px 12px;
+    font-size: 13px;
+  }
+  .ranks {
+    margin: 0 8px 12px;
+  }
+  .ranks td,
+  .ranks th {
+    padding: 10px 4px;
+    font-size: 12px;
+  }
+  .ranks tr > :first-child {
+    width: 24px;
+  }
+  .live .ranks tr > :nth-child(3),
+  .live .ranks tr > :nth-child(4),
+  .live .ranks tr > :nth-child(5) {
+    display: none;
+  }
+  .live .ranks td:nth-child(2)::after {
+    content: attr(data-stats);
+    display: block;
+    font-size: 11px;
+    font-weight: 400;
+    color: #d4bfa2;
+    margin-top: 3px;
+  }
+  #myNick {
+    font-size: 11px;
+  }
+  #shopMenu {
+    gap: 4px;
+  }
+}
+@media (max-width: 420px) {
+  #myNick {
+    position: absolute;
+    top: 60px;
+    left: 40px;
+    max-width: calc(100vw - 54px);
+  }
+  #theme {
+    max-width: 100%;
+  }
+  #shopMenu span {
+    gap: 2px;
+  }
+  #shopMenu svg {
+    width: 16px;
+  }
+}
+@media (max-height: 500px) {
+  #leaders .rules,
+  #leaders .tabs:not(:has(#roomTab[hidden])) + .rules {
+    margin: 4px 12px 10px;
+  }
+  #leaders header {
+    padding: 6px 12px;
+  }
+  .no-results {
+    padding: 10px;
+  }
+  .no-results svg {
+    display: none;
   }
 }
