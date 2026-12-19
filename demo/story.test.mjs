@@ -30,11 +30,11 @@ test('complete story reveals the mark and preserves the initial memory clue', ()
   let state = createState();
   state = use(state, 'sigil').state;
   assert.deepEqual(state.clues, ['earlymark']);
-  for (const id of ['tv', 'bag', 'door', 'bin', 'door']) state = use(state, id).state;
+  for (const id of ['note1', 'tv', 'bag', 'door', 'bin', 'door']) state = use(state, id).state;
   assert.equal(state.scene, 'morning');
   assert.equal(state.flags.loopStarted, true);
   assert.ok(getWorld(state).objects.find((item) => item.id === 'bag').active);
-  for (const id of ['bag', 'door', 'fuse', 'panel', 'maintenance', 'photo']) state = use(state, id).state;
+  for (const id of ['bag', 'door', 'note2', 'fuse', 'note3', 'panel', 'maintenance', 'note4', 'photo']) state = use(state, id).state;
   assert.equal(state.flags.power, true);
   assert.equal(getWorld(state).inventory.includes('Керамический предохранитель'), false);
   const lift = use(state, 'elevator');
