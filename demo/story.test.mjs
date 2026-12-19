@@ -3,8 +3,12 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 // The browser module needs no package.json or build step. Import its source as ESM.
-const source = await readFile(new URL('./story.js', import.meta.url), 'utf8');
-const { createState, getWorld, interact, restoreState, CLUES } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+async function loadModule(filename) {
+  const source = await readFile(new URL(filename, import.meta.url), 'utf8');
+  return import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+}
+const { createState, getWorld, interact, restoreState, CLUES } = await loadModule('./story.js');
+const { stage } = await loadModule('./staging.js');
 
 function use(state, id) {
   const original = JSON.stringify(state);
@@ -30,11 +34,11 @@ test('complete story reveals the mark and preserves the initial memory clue', ()
   let state = createState();
   state = use(state, 'sigil').state;
   assert.deepEqual(state.clues, ['earlymark']);
-  for (const id of ['tv', 'bag', 'door', 'bin', 'door']) state = use(state, id).state;
+  for (const id of ['note1', 'tv', 'bag', 'door', 'bin', 'door']) state = use(state, id).state;
   assert.equal(state.scene, 'morning');
   assert.equal(state.flags.loopStarted, true);
   assert.ok(getWorld(state).objects.find((item) => item.id === 'bag').active);
-  for (const id of ['bag', 'door', 'fuse', 'panel', 'maintenance', 'photo']) state = use(state, id).state;
+  for (const id of ['bag', 'door', 'note2', 'fuse', 'note3', 'panel', 'maintenance', 'photo', 'note4']) state = use(state, id).state;
   assert.equal(state.flags.power, true);
   assert.equal(getWorld(state).inventory.includes('Керамический предохранитель'), false);
   const lift = use(state, 'elevator');
@@ -101,7 +105,7 @@ test('restore rejects malformed or contradictory saves and returns independent s
 });
 
 function assertReachable(state) {
-  const world = getWorld(state);
+  const world = stage(getWorld(state), state.flags);
   const { map, spawn } = world;
   assert.ok(map.length <= 17 && map[0].length <= 19);
   assert.ok(map.every((row) => row.length === map[0].length && /^[#.]+$/.test(row)));

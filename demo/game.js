@@ -1,6 +1,9 @@
 import { CorridorRenderer } from './renderer.js';
 import { AmbientAudio } from './audio.js';
 import { createState, getWorld, interact, restoreState, CLUES } from './story.js';
+import { stage } from './staging.js';
+
+const sceneFor = state => stage(getWorld(state), state.flags);
 
 const $ = id => document.getElementById(id);
 const SAVE_KEY = '100-etazhey-story-v1';
@@ -10,7 +13,7 @@ const audio = new AmbientAudio();
 let renderer;
 try { renderer = new CorridorRenderer(canvas); } catch { $('fatal').hidden = false; }
 let state = createState();
-let world = getWorld(state);
+let world = sceneFor(state);
 let player = { ...world.spawn };
 let mode = 'menu', beforeJournal = 'play', pending = false;
 let sessionStarted = false;
@@ -89,7 +92,7 @@ function start(resume = false) {
   sessionStarted = true;
   clearInput(); pending = false;
   const stored = resume ? readSave() : null;
-  state = stored?.state || createState(); world = getWorld(state); player = { ...world.spawn };
+  state = stored?.state || createState(); world = sceneFor(state); player = { ...world.spawn };
   const pos = stored?.player;
   if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) && Number.isFinite(pos.angle) && canStand(pos.x,pos.y)) {
     player = { x: pos.x, y: pos.y, angle: pos.angle % (Math.PI*2) };
@@ -149,7 +152,7 @@ function advanceDialog() {
 }
 function commitResult(result) {
   const previous = state;
-  state = result.state; world = getWorld(state);
+  state = result.state; world = sceneFor(state);
   if (result.transition || previous.scene !== state.scene) { player = { ...world.spawn }; resetEnemy(); audio.setScene(world.theme); }
   if (state.scene === 'hotel' && state.flags.power && !previous.flags.power) { resetEnemy(); toast('Лифт отозвался. Теперь шаги слышны отчётливее. Shift — идти тише.'); }
   if (state.clues.length > previous.clues.length) toast('Новое наблюдение в журнале');
@@ -170,7 +173,7 @@ function action() {
   if (!result?.state) return;
   audio.cue(result.cue || 'interact');
   if (state.scene === 'morning' && result.state.scene === 'hotel') {
-    world = { ...world, objects:[...world.objects,{id:'apparition',type:'entity',x:target.x,y:target.y,active:true,interactive:false}] };
+    world = { ...world, objects:[...world.objects,{id:'apparition',type:'entity',x:target.x-.51,y:target.y,active:true,interactive:false}] };
   }
   if (result.dialog?.pages?.length) openDialog(result.dialog,() => finishAction(result));
   else finishAction(result);
@@ -271,7 +274,7 @@ function frame(time) {
   lastDraw=time;
   let renderWorld=world, renderPlayer=player;
   if(mode==='menu') {
-    renderWorld={map:['#################','#...............#','#...............#','####.#####.######','#...............#','#...............#','#################'],objects:[{id:'mdoor',type:'door',x:15.5,y:2.5,label:'017'},{id:'mlamp',type:'lamp',x:10.5,y:1.5},{id:'mmark',type:'sigil',x:12.5,y:2.2}],theme:'hotel'};
+    renderWorld={map:['#################','#...............#','#...............#','####.#####.######','#...............#','#...............#','#################'],objects:[{id:'mdoor',type:'door',x:15.976,y:2.5,yaw:Math.PI,variant:'017'},{id:'mlamp',type:'lamp',x:10.5,y:1.5,shadow:[.38,.38]},{id:'mmark',type:'sigil',x:12.5,y:2.976,yaw:-Math.PI/2,base:1.17}],theme:'hotel'};
     renderPlayer={x:2.5,y:2.45,angle:settings.calm?-.04:-.04+Math.sin(clock*.08)*.035};
   }
   let flicker=1;
