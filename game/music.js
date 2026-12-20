@@ -164,5 +164,11 @@ function HotelMusic(slider, label) {
       volume();
     }
   });
-  return { prepare, start, update };
+  function warn() {
+    if (!playing || context.state !== 'running') return;
+    const t = context.currentTime + 0.015;
+    note(t, 294, 0.079, 0.04, 0.62, 466, true);
+    note(t + 0.23, 392, 0.067, 0.035, 0.73, 622, true);
+  }
+  return { prepare, start, update, warn };
 }

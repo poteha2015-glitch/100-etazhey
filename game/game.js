@@ -328,7 +328,7 @@
       panelRow: grid[3],
       searched: world.loot.map((o) => o.got),
       freeze: world.freeze,
-      monsters: monsters.map(({ x, y, kind, copy, reveal, travel, facing }) => ({
+      monsters: monsters.map(({ x, y, kind, copy, reveal, travel, facing, rush }) => ({
         x,
         y,
         kind,
@@ -336,6 +336,7 @@
         reveal,
         travel,
         facing,
+        rush,
       })),
     };
   }
@@ -690,6 +691,26 @@
     $('#wallet').disabled = p.caught;
     $('#belt').hidden = p.caught || p.hidden;
     $('#act').disabled = $('#shift').disabled = p.caught;
+    const charging =
+      !p.caught &&
+      !p.hidden &&
+      !world.freeze &&
+      world.phase === 'playing' &&
+      world.monsters.find((m) => m.rush && Hotel.distance(m, p) < 10 && Hotel.linesClear(world, m, p));
+    const phase = charging?.rush?.phase || '';
+    const warning = $('#rush');
+    if (warning.dataset.phase !== phase) {
+      warning.dataset.phase = phase;
+      if (phase === 'aim') score.warn();
+      set(
+        '#rush',
+        {
+          aim: 'Тень №3 готовит рывок! Сверни или крадись',
+          dash: 'Тень №3 · Рывок!',
+          rest: 'Тень №3 замерла · Уходи!',
+        }[phase] || '',
+      );
+    }
     set('#anomaly', world.anomaly ? 'Аномалия · ' + Hotel.anomalies[world.anomaly.kind] : '');
     const waiting = Object.values(world.players)
       .filter((v) => v.caught)
@@ -899,7 +920,7 @@
   const lore = [
     'Прячься в шкафу, если Тень тебя заметила.',
     'Слышит шаги за стеной. Пройди мимо тихо.',
-    'Преследует по коридорам. Сверни за угол и крадись.',
+    'Перед рывком замирает. Сверни за угол или крадись. После рывка у тебя две секунды на побег.',
     'Ищи настоящую дверь с номером этажа.',
     'Источник повторений. Собери три ключа.',
     'Копирует ник, номер и скин друга. В одиночку встречается на 41-м и 99-м этажах. Направь на него луч фонаря, чтобы остановить.',
