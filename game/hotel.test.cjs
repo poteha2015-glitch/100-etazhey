@@ -280,6 +280,33 @@ test('every floor has four reachable coins and two searchable drawers, each paid
   }
 });
 
+test('one full floor funds two batteries, two floors a lockpick and four the first paid skin', () => {
+  const { w } = setup();
+  const fullFloor = w.loot.reduce((total, o) => total + o.value, 0);
+  const price = (id) => Gear.items.find((item) => item.id === id).cost;
+  assert.equal(Math.floor(fullFloor / price('cell')), 2);
+  assert.equal(price('pass'), fullFloor * 2);
+  assert.deepEqual(
+    Gear.skins.map((skin) => skin.cost / fullFloor),
+    [0, 4, 8, 15, 25],
+  );
+  for (const id of ['shield', 'freeze']) assert.ok(price(id) > fullFloor);
+});
+
+test('every paid item and skin requires its full price and debits exactly that much', () => {
+  for (const { id, cost } of [...Gear.items.slice(1), ...Gear.skins.slice(1)]) {
+    const bag = Gear.restore({ coins: cost - 1 });
+    const before = Gear.restore(bag);
+    Gear.buy(bag, id);
+    assert.deepEqual(bag, before, id);
+    bag.coins++;
+    Gear.buy(bag, id);
+    assert.equal(bag.coins, 0, id);
+    if (id in bag.stock) assert.equal(bag.stock[id], 1, id);
+    else assert.equal(bag.skin, id);
+  }
+});
+
 test('team pickups do not double count and shopping spends only the buyer’s coins', () => {
   const { w, p, q } = setup(1, true);
   Object.assign(p, w.loot[0]);
@@ -290,10 +317,17 @@ test('team pickups do not double count and shopping spends only the buyer’s co
   H.act(w, q, 'buy:shield');
   assert.equal(q.bag.stock.shield, 0);
   H.act(w, q, 'buy:cell');
+  assert.equal(q.bag.stock.cell, 0);
+  assert.equal(q.bag.coins, 3);
+  const drawer = w.loot.find((o) => o.drawer);
+  Object.assign(p, { x: drawer.x, y: drawer.y });
+  H.act(w, p, 'use');
+  assert.equal(q.bag.coins, 9);
+  H.act(w, q, 'buy:cell');
   H.act(w, q, 'buy:cell');
   assert.equal(q.bag.coins, 0);
   assert.equal(q.bag.stock.cell, 1);
-  assert.equal(p.bag.coins, 3);
+  assert.equal(p.bag.coins, 9);
   assert.equal(p.bag.stock.cell, 0);
   H.act(w, q, 'item:cell');
   assert.equal(q.bag.stock.cell, 1);
@@ -343,7 +377,7 @@ test('lockpicks respect loop progress, and the lift button cannot be wasted at s
 });
 
 test('cosmetics are permanent, switching is free, and corrupt save values are discarded', () => {
-  const bag = Gear.restore({ coins: 64 });
+  const bag = Gear.restore({ coins: 609 });
   Gear.buy(bag, 'royal');
   assert.equal(bag.coins, 9);
   assert.equal(bag.skin, 'royal');

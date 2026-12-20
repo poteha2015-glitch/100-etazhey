@@ -106,7 +106,9 @@ function createShop({ profile, purchase, useItem, reset, avatarSlot, inRoom, bin
           ? 'Надет'
           : own
             ? 'Куплен'
-            : ''
+            : bag.coins < g.cost
+              ? 'Не хватает ' + (g.cost - bag.coins)
+              : ''
         : 'Есть ' + bag.stock[g.id];
       button.innerHTML = own
         ? equipped

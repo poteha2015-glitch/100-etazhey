@@ -1,42 +1,43 @@
 // Fixed slots keep the same shortcuts on desktop, touch and in the shop.
 const Gear = (() => {
+  // Pickups pay 3 or 6 coins, up to 24 per floor. Keep prices in multiples of 3.
   const items = [
     { id: 'lamp', name: 'Фонарь', description: 'Входит в снаряжение.' },
-    { id: 'cell', name: 'Батарейка', cost: 3, description: 'Полностью заряжает фонарь.' },
-    { id: 'shield', name: 'Оберег', cost: 8, seconds: 10, description: 'Защищает от поимки 10 секунд.' },
+    { id: 'cell', name: 'Батарейка', cost: 9, description: 'Полностью заряжает фонарь.' },
+    { id: 'shield', name: 'Оберег', cost: 30, seconds: 10, description: 'Защищает от поимки 10 секунд.' },
     {
       id: 'speed',
       name: 'Быстрый шаг',
-      cost: 5,
+      cost: 18,
       seconds: 12,
       description: 'Ускоряет движение на 12 секунд.',
     },
     {
       id: 'compass',
       name: 'Компас',
-      cost: 5,
+      cost: 15,
       seconds: 25,
       description: '25 секунд указывает путь к ключу или выходу.',
     },
     {
       id: 'silence',
       name: 'Мягкие подошвы',
-      cost: 7,
+      cost: 24,
       seconds: 15,
       description: '15 секунд тихого бега без потери скорости.',
     },
     {
       id: 'freeze',
       name: 'Песочные часы',
-      cost: 10,
+      cost: 36,
       seconds: 6,
       description: 'Останавливают всех монстров на 6 секунд.',
     },
-    { id: 'pass', name: 'Отмычка', cost: 15, description: 'Заменяет один недостающий ключ на этаже.' },
+    { id: 'pass', name: 'Отмычка', cost: 48, description: 'Заменяет один недостающий ключ на этаже.' },
     {
       id: 'return',
       name: 'Кнопка лифта',
-      cost: 4,
+      cost: 12,
       description: 'Возвращает к началу этажа с защитой на 3 секунды.',
     },
   ];
@@ -45,7 +46,7 @@ const Gear = (() => {
     {
       id: 'porter',
       name: 'Портье',
-      cost: 18,
+      cost: 96,
       color: '#b33843',
       trim: '#ffcf69',
       description: 'Бордовый китель и золотая отделка.',
@@ -53,7 +54,7 @@ const Gear = (() => {
     {
       id: 'scout',
       name: 'Следопыт',
-      cost: 26,
+      cost: 192,
       color: '#388474',
       trim: '#b2e8b3',
       description: 'Капюшон и походная сумка.',
@@ -61,7 +62,7 @@ const Gear = (() => {
     {
       id: 'night',
       name: 'Полночь',
-      cost: 38,
+      cost: 360,
       color: '#51459a',
       trim: '#bdb6ff',
       description: 'Плащ со знаком луны.',
@@ -69,7 +70,7 @@ const Gear = (() => {
     {
       id: 'royal',
       name: 'Хозяин отеля',
-      cost: 55,
+      cost: 600,
       color: '#252c40',
       trim: '#ffd272',
       description: 'Тёмный фрак и корона.',
