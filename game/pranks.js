@@ -356,8 +356,21 @@ function createPrankPanel(players, me, launch) {
     openButton = $('#openPranks');
   const status = $('#codeStatus'),
     submit = form.querySelector('button');
+  const unlockSlot = '100-etazhey-pranks-unlocked-v1';
   let unlocked = false,
     attempt = 0;
+  function setUnlocked(value) {
+    unlocked = value;
+    openButton.hidden = !value;
+  }
+  try {
+    setUnlocked(localStorage.getItem(unlockSlot) === '1');
+  } catch {}
+  window.addEventListener('storage', (event) => {
+    if (event.key !== unlockSlot && event.key !== null) return;
+    setUnlocked(event.newValue === '1');
+    reset();
+  });
   function step(locked) {
     attempt++;
     form.reset();
@@ -403,14 +416,18 @@ function createPrankPanel(players, me, launch) {
           password.focus();
           return;
         }
-        unlocked = true;
-        openButton.hidden = false;
       } catch {
         if (attempt === current)
           status.textContent = 'Проверка пароля недоступна. Открой игру по ссылке HTTPS.';
         return;
       } finally {
         if (attempt === current) submit.disabled = false;
+      }
+      setUnlocked(true);
+      try {
+        localStorage.setItem(unlockSlot, '1');
+      } catch {
+        // The panel stays available in this tab when storage is disabled.
       }
     }
     step(false);
