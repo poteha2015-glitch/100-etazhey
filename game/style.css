@@ -378,6 +378,17 @@ kbd {
   color: #ffda90;
   border: 1px solid #f5bb6e75;
 }
+#rush {
+  color: #ffddc3;
+  font-weight: 650;
+  border: 1px solid #ed815c;
+  box-shadow: inset 0 0 17px #b9371659;
+}
+#rush[data-phase='rest'] {
+  border-color: #93c9c2;
+  color: #d7fff5;
+  box-shadow: none;
+}
 #rescue,
 #anomaly {
   color: #ffb19a;

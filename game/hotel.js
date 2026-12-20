@@ -745,6 +745,86 @@ const Hotel = (() => {
     const d = distance(p, m);
     return p.lamp && !p.caught && !p.hidden && d < 6 && aimedAt(p, m, 0.94) && linesClear(w, p, m);
   }
+  function capture(w, m, living) {
+    let caught = false;
+    for (const p of living)
+      if (!p.sneak && !p.shield && near(w, m, p, 0.58)) {
+        p.caught = true;
+        p.lamp = false;
+        p.moving = false;
+        if (!w.coop) {
+          w.phase = 'lost';
+          w.killer = name(m.kind);
+          return true;
+        }
+        event(w, label(p) + ' в ловушке! Рядом нажми «Действие».');
+        caught = true;
+        m.alert = 0;
+        m.path = [];
+      }
+    return caught;
+  }
+  // Shadow №3 commits to the player's original direction. It cannot turn mid-rush.
+  function rush(w, m, victim, living, dt) {
+    if (!m.rush) {
+      m.cooldown = Math.max(0, (m.cooldown || 0) - dt);
+      if (m.cooldown || !victim) return false;
+      const d = distance(m, victim);
+      if (d < 2 || !linesClear(w, m, victim)) return false;
+      m.rush = {
+        phase: 'aim',
+        seconds: 1.5,
+        dx: (victim.x - m.x) / d,
+        dy: (victim.y - m.y) / d,
+        remaining: d + 1.25,
+      };
+      m.facing = Math.atan2(m.rush.dy, m.rush.dx);
+      m.path = [];
+      m.timer = 0;
+      m.alert = 0;
+      return true;
+    }
+    const r = m.rush;
+    if (r.phase === 'rest') {
+      r.seconds -= dt;
+      if (r.seconds <= 0) {
+        m.rush = null;
+        m.cooldown = 6;
+      }
+      return true;
+    }
+    if (r.phase === 'aim') {
+      r.seconds -= dt;
+      if (r.seconds > 0) return true;
+      r.phase = 'dash';
+      dt = -r.seconds;
+    }
+    // Short steps keep the rush from crossing a player or cutting a wall corner on slow frames.
+    let budget = Math.min(r.remaining, dt * 8);
+    let stopped = false;
+    while (budget > 0) {
+      const step = Math.min(budget, 0.06);
+      const x = m.x + r.dx * step,
+        y = m.y + r.dy * step;
+      if (wall(w, x, y) || wall(w, x, m.y) || wall(w, m.x, y)) {
+        stopped = true;
+        break;
+      }
+      m.x = x;
+      m.y = y;
+      m.travel += step;
+      budget -= step;
+      r.remaining -= step;
+      if (capture(w, m, living) || r.remaining < 1e-6) {
+        stopped = true;
+        break;
+      }
+    }
+    if (stopped) {
+      m.rush = { phase: 'rest', seconds: 2 };
+    }
+    return true;
+  }
   function hunt(w, m, dt) {
     const players = actors(w),
       twin = m.kind === twinKind;
@@ -774,6 +854,7 @@ const Hotel = (() => {
         (m.kind !== 2 && d < Math.min(8, 4.5 + w.floor * 0.12) && linesClear(w, m, p))
       );
     });
+    if (m.kind === 3 && rush(w, m, victim, living, dt)) return;
     if (victim) {
       m.memory = at(victim);
       m.alert = 6;
@@ -818,20 +899,7 @@ const Hotel = (() => {
         if (frac === 1) m.path.shift();
       }
     }
-    for (const p of living)
-      if (!p.sneak && !p.shield && near(w, m, p, 0.58)) {
-        p.caught = true;
-        p.lamp = false;
-        p.moving = false;
-        if (!w.coop) {
-          w.phase = 'lost';
-          w.killer = name(m.kind);
-          return;
-        }
-        event(w, label(p) + ' в ловушке! Рядом нажми «Действие».');
-        m.alert = 0;
-        m.path = [];
-      }
+    capture(w, m, living);
   }
   function anomaliesTick(w) {
     if (w.anomaly && w.time >= w.anomaly.end) {

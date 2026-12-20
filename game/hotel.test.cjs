@@ -504,8 +504,9 @@ test('pranks cannot change game state, target missing players, ignore mute or fl
 });
 
 const Creatures = require('./creatures.js');
-test('the seven gaits anchor the supporting foot until the opposite foot lands', () => {
-  for (let kind = 1; kind <= 7; kind++) {
+test('the walking models anchor the supporting foot until the opposite foot lands', () => {
+  for (const kind of [1, 2, 4, 5, 6, 7]) {
+    assert.ok(Creatures.hasModel(kind));
     const cycle = (Creatures.stride[kind] * Creatures.heights[kind]) / 100;
     const a = Creatures.pose(kind, cycle * 0.125),
       b = Creatures.pose(kind, cycle * 0.375);
@@ -541,4 +542,109 @@ test('the long gallery exits into the next corridor on all three repeating layou
     assert.equal(H.route(w, p, corner).length, 22);
     assert.ok(H.route(w, corner, { x: 15.5, y: 8.5 }).length <= 12);
   }
+});
+
+function corridor(coop = false) {
+  const { w, p, q } = setup(51, coop);
+  const m = w.monsters[0];
+  Object.assign(m, { x: 8.5, y: 4.5 });
+  Object.assign(p, { x: 3.5, y: 4.5, shield: 0 });
+  return { w, p, q, m };
+}
+function advance(w, n, input = {}) {
+  for (let i = 0; i < n; i++) H.tick(w, input, 0.05);
+}
+test('only Shadow 3 keeps the painted design and rushes on floors 51–75 and 99', () => {
+  assert.equal(Creatures.hasModel(3), false);
+  assert.equal(Creatures.heights[3], 1.46);
+  for (const n of [1, 26, 50, 51, 66, 75, 76, 99, 100]) {
+    const { w, p } = setup(n);
+    const m = w.monsters.find((m) => m.kind === 3) || w.monsters[0];
+    const expected = (n >= 51 && n <= 75) || n === 99;
+    assert.equal(m.kind === 3, expected);
+    Object.assign(m, { x: 6.5, y: 4.5 });
+    p.shield = 0;
+    H.tick(w, {}, 0.01);
+    assert.equal(m.rush?.phase, expected ? 'aim' : undefined);
+  }
+});
+test('the rush locks onto a direction, misses a sidestep and leaves a safe recovery window', () => {
+  const { w, p, m } = corridor();
+  advance(w, 1);
+  assert.equal(m.rush.phase, 'aim');
+  advance(w, 9, { one: { x: 0, y: 1 } });
+  advance(w, 20);
+  assert.equal(m.x, 8.5);
+  assert.ok(p.y > 5.5);
+  advance(w, 4);
+  assert.equal(m.rush.phase, 'dash');
+  advance(w, 13);
+  assert.equal(m.rush.phase, 'rest');
+  assert.equal(m.y, 4.5);
+  assert.ok(Math.abs(m.x - 2.25) < 1e-6);
+  assert.ok(!p.caught);
+  Object.assign(p, { x: m.x, y: m.y });
+  advance(w, 38);
+  assert.ok(!p.caught);
+  assert.equal(m.rush.phase, 'rest');
+  Object.assign(p, { x: 7.5, y: 4.5 });
+  advance(w, 4);
+  assert.equal(m.rush, null);
+  assert.ok(m.cooldown > 5);
+});
+test('the rush stops at walls and catches an exposed player even on a long frame', () => {
+  const { w, p, m } = corridor();
+  advance(w, 1);
+  H.tick(w, {}, 2.25);
+  assert.ok(p.caught);
+  assert.equal(w.killer, 'Тень №3');
+  const second = corridor();
+  second.p.x = 1.5;
+  advance(second.w, 1);
+  advance(second.w, 56, { one: { sneak: true } });
+  assert.equal(second.m.rush.phase, 'rest');
+  assert.ok(second.m.x >= 1 && second.m.x < 1.07);
+  assert.equal(H.wall(second.w, second.m.x, second.m.y), false);
+  assert.ok(!second.p.caught);
+});
+test('no rush through a wall or against a quiet, hidden or protected target', () => {
+  for (const mode of ['wall', 'sneak', 'hidden', 'shield']) {
+    const { w, p, m } = corridor();
+    if (mode === 'wall') {
+      Object.assign(m, { x: 5.5, y: 5.5 });
+      p.y = 5.5;
+      assert.ok(!H.linesClear(w, m, p));
+    }
+    if (mode === 'hidden') p.hidden = true;
+    if (mode === 'shield') p.shield = 1;
+    advance(w, 1, { one: { sneak: mode === 'sneak', x: 0, y: 0.5 } });
+    assert.ok(!m.rush);
+  }
+});
+test('a wardrobe and a time freeze still work after Shadow 3 picks a target', () => {
+  const { w, p, m } = corridor();
+  Object.assign(p, w.closets[0]);
+  advance(w, 1);
+  assert.equal(m.rush.phase, 'aim');
+  p.bag.stock.freeze = 1;
+  H.act(w, p, 'item:freeze');
+  const still = structuredClone(m);
+  advance(w, 55);
+  assert.deepEqual(m, still);
+  H.act(w, p, 'use');
+  assert.equal(p.hidden, true);
+  advance(w, 110);
+  assert.equal(m.rush.phase, 'rest');
+  assert.equal(p.caught, false);
+});
+test('in a room the rush stops at the first exposed player in its path', () => {
+  const { w, p, q, m } = corridor(true);
+  w.monsters = [m];
+  advance(w, 1);
+  Object.assign(q, { x: 6, y: 4.5, shield: 0 });
+  advance(w, 39);
+  assert.equal(m.rush.phase, 'rest');
+  assert.equal(q.caught, true);
+  assert.equal(p.caught, false);
+  assert.equal(w.phase, 'playing');
 });

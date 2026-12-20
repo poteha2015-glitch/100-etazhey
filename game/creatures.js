@@ -17,7 +17,7 @@ const Creatures = (() => {
   const delta = (p, x, y, z) => [p[0] + x, p[1] + y, p[2] + z];
   const radius = (p, r) => [p[0], p[1], p[2], r];
   const stride = [0, 68, 64, 58, 72, 86, 74, 76];
-  const heights = [0, 1.46, 1.46, 1.38, 1.35, 1.57, 1.25, 2.35];
+  const heights = [0, 1.46, 1.46, 1.46, 1.35, 1.57, 1.25, 2.35];
   // In stance the foot travels backwards at exactly the body's forward speed.
   // During swing the toe lifts and returns smoothly to its next foothold.
   function foot(phase, length, lift) {
@@ -251,57 +251,6 @@ const Creatures = (() => {
     }
     blade(delta(head, 0, 5, 6), delta(head, 0, 1, 30), delta(head, 0, -20, 32), 7.5, steel, 0.85);
     blade(delta(head, 0, -5, 5), delta(head, 0, -12, 18), delta(head, 0, -15, 27), 4.8, bronze);
-  }
-
-  // Six tentacles form two alternating tripods. Their contact points stay planted.
-  function crawler({ tube, oval, blade, eye, step, sway, bob }) {
-    const body = [sway * 2, 49 + 2 * bob, -6],
-      head = delta(body, -sway * 3, 2 + bob, 29);
-    oval(body, [19, 16, 30], hide, 14);
-    for (const s of sides) {
-      for (let i = 0; i < 3; i++) {
-        const f = step((i + (s > 0 ? 1 : 0)) * 0.5, 12);
-        const root = delta(body, s * 12, -6, 17 - i * 15);
-        const foot = [s * (34 + i * 3), 2 + f.y, 22 - 20 * i + f.z];
-        const high = delta(root, s * (19 - i), 18 + f.y * 0.26, -7);
-        const low = delta(foot, -s * 11, 12, -10);
-        tube(
-          [
-            radius(root, 6),
-            radius(delta(root, s * 13, 14, -4), 4.9),
-            radius(high, 4.2),
-            radius(mix(high, low, 0.32), 3.4),
-            radius(low, 2.6),
-            radius(delta(foot, -s * 6, 2, -7), 1.9),
-            radius(foot, 1.4),
-            radius(delta(foot, s * 5, -1, 7), 0),
-          ],
-          shell,
-          9,
-        );
-        blade(root, delta(root, s * 28, 22, -4), delta(high, s * 7, 12, -9), 5, steel);
-        blade(high, delta(high, s * 3, -4, -1), delta(low, s * 4, 2, 1), 3.7, i === 1 ? bronze : steel);
-      }
-      for (let j = 0; j < 6; j++) {
-        const p = delta(body, s * 7, 12, 16 - j * 7);
-        blade(p, delta(p, s * 18, 8, -2), delta(p, s * 19, -15, -14), 6.3, j % 2 ? shell : steel);
-        blade(p, delta(p, s * 9, 8, -7), delta(p, s * 11, 12 + j * 2, -18), 3.7, steel);
-      }
-    }
-    oval(head, [15, 12, 16], shell, 14);
-    const jaw = delta(head, 0, -12 - bob * 3, 5);
-    blade(jaw, delta(jaw, 0, -7, 14), delta(jaw, 0, 1, 19), 8, bronze);
-    for (const s of sides) {
-      oval(delta(head, s * 10, 1, 9), [6, 6, 6], ebony);
-      eye(delta(head, s * 11, 1, 13), [3.4, 3.4, 3.4], ice);
-      blade(delta(head, 0, 11, -8), delta(head, s * 19, 11, 15), delta(head, s * 18, 1, 15), 6.3, steel);
-      blade(delta(head, s * 8, -3, 10), delta(head, s * 13, -11, 20), delta(head, s * 6, -22, 19), 3.1, bone);
-      for (let i = 0; i < 3; i++) {
-        const p = delta(head, s * (3 + 3 * i), -4, 15 - i);
-        blade(p, delta(p, 0, -3, 1), delta(p, -s, -8, 0), 1.55, bone);
-      }
-    }
-    blade(delta(head, 0, 10, -17), delta(head, 0, 10, 20), delta(head, 0, 0, 23), 7.8, steel);
   }
 
   function monarch(rig) {
@@ -566,13 +515,15 @@ const Creatures = (() => {
     }
   }
 
-  const models = [null, reaper, rook, crawler, monarch, first, guest, listener];
+  // Shadow №3 keeps its original painted silhouette in the gallery and in the hotel.
+  const models = [null, reaper, rook, null, monarch, first, guest, listener];
+  const hasModel = (kind) => !!models[kind];
   function draw(ctx, x, ground, h, kind, yaw, travel, still, style = {}) {
     if (!models[kind] || !Number.isFinite(h) || h < 1) return;
     const mesh = Mesh.acquire(h, yaw);
     models[kind](tools(mesh, kind, travel, still), style);
     mesh.finish(ctx, x, ground, h);
   }
-  return { draw, foot, pose, heights, stride };
+  return { draw, foot, pose, heights, stride, hasModel };
 })();
 if (typeof module !== 'undefined') module.exports = Creatures;
