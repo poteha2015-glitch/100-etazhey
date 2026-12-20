@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#100e0e" />
     <title>100 этажей — Не оглядывайся</title>
-    <link rel="stylesheet" href="./game/style.css?v=29" />
+    <link rel="stylesheet" href="./game/style.css?v=31" />
     <script async src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
   </head>
   <body>
@@ -56,9 +56,40 @@
           <button id="act">Действие <kbd>E</kbd></button>
         </div>
         <aside id="options" hidden>
+          <form id="codeForm" autocomplete="off">
+            <label for="gameCode" id="codeLabel">Игровой код</label>
+            <input
+              id="gameCode"
+              placeholder="Введи код"
+              maxlength="32"
+              spellcheck="false"
+              autocorrect="off"
+              autocapitalize="characters"
+              enterkeyhint="go"
+              aria-describedby="codeStatus"
+            />
+            <input
+              id="prankPassword"
+              type="password"
+              placeholder="8 цифр"
+              inputmode="numeric"
+              maxlength="8"
+              autocomplete="off"
+              enterkeyhint="go"
+              aria-describedby="codeStatus"
+              hidden
+              disabled
+            />
+            <button type="submit" class="primary">Применить</button>
+            <output id="codeStatus" for="gameCode prankPassword" aria-live="polite"></output>
+          </form>
+          <button id="openPranks" hidden>Пранк-панель</button>
           <button id="showLeaders">Таблица лидеров <kbd>L</kbd></button>
           <button id="centerLook">Выровнять взгляд <kbd>R</kbd></button>
           <div id="voice" hidden>
+            <label class="allow-pranks"
+              ><input type="checkbox" id="allowPranks" checked /> Принимать пранки</label
+            >
             <button id="mic">🎙 Микр. выкл.</button><button id="quiet">🔊 Звук вкл.</button>
             <small id="voiceStatus">Только знакомые друзья. Не делись личными данными.</small>
             <div id="voicePlayers"></div>
@@ -110,12 +141,25 @@
           </div>
         </div>
       </dialog>
+      <dialog class="store" id="prankPanel" aria-labelledby="prankTitle">
+        <header>
+          <h2 id="prankTitle">Пранк-панель</h2>
+          <button id="closePranks" aria-label="Закрыть панель">×</button>
+        </header>
+        <label class="target"
+          >Кому
+          <select id="prankTarget"></select
+        ></label>
+        <div id="prankGrid"></div>
+        <footer id="prankHint" role="status">Розыгрыш длится 4 секунды.</footer>
+      </dialog>
     </main>
     <script src="./game/gear.js?v=30"></script>
     <script src="./game/hotel.js?v=29"></script>
     <script src="./game/view.js?v=29"></script>
     <script src="./game/shop.js?v=30"></script>
     <script src="./game/leaders.js?v=29"></script>
-    <script src="./game/game.js?v=29"></script>
+    <script src="./game/pranks.js?v=31"></script>
+    <script src="./game/game.js?v=31"></script>
   </body>
 </html>
