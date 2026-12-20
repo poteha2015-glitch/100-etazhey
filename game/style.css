@@ -697,10 +697,6 @@ kbd {
   place-items: center;
   background: radial-gradient(ellipse, #ad8a4c38, transparent 72%);
 }
-.picture svg {
-  width: 80%;
-  filter: drop-shadow(0 5px 5px #0006);
-}
 .picture canvas {
   width: 100%;
   height: auto;
@@ -1266,4 +1262,47 @@ dialog.store::backdrop {
     gap: 3px;
     margin-bottom: 3px;
   }
+}
+#modelControls {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+  color: var(--gold);
+}
+#modelControls button {
+  min-height: 40px;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+#creatures canvas[tabindex='0'] {
+  touch-action: pan-y;
+  cursor: grab;
+}
+#creatures canvas[tabindex='0']:active {
+  cursor: grabbing;
+}
+#creatures canvas:focus-visible {
+  outline: 1px solid var(--gold);
+}
+.volume {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 6px;
+  font-size: 14px;
+  color: var(--gold);
+}
+.volume input {
+  min-width: 0;
+  flex: 1;
+  accent-color: var(--gold);
+  touch-action: pan-y;
+}
+.volume output {
+  min-width: 40px;
+  text-align: right;
 }

@@ -502,3 +502,43 @@ test('pranks cannot change game state, target missing players, ignore mute or fl
   assert.equal(route(w.players, 'one', 'two', 'warning', 25000), 'off');
   assert.equal(route(w.players, 'two', 'two', 'teeth', 25000), 'ok');
 });
+
+const Creatures = require('./creatures.js');
+test('the seven gaits anchor the supporting foot until the opposite foot lands', () => {
+  for (let kind = 1; kind <= 7; kind++) {
+    const cycle = (Creatures.stride[kind] * Creatures.heights[kind]) / 100;
+    const a = Creatures.pose(kind, cycle * 0.125),
+      b = Creatures.pose(kind, cycle * 0.375);
+    const start = Creatures.foot(a.phase, a.length, 10),
+      end = Creatures.foot(b.phase, b.length, 10);
+    assert.equal(start.y, 0);
+    assert.equal(end.y, 0);
+    assert.ok(Math.abs(((start.z - end.z) * Creatures.heights[kind]) / 100 - cycle * 0.25) < 1e-8);
+    assert.ok(Creatures.foot(a.phase + 0.5, a.length, 10).y > 0);
+    assert.deepEqual(Creatures.pose(kind, 0, true), Creatures.pose(kind, cycle * 0.38, true));
+  }
+});
+test('stride advances by actual distance and excludes the corridor teleport', () => {
+  const { w, p } = setup(13);
+  p.x = 16.48;
+  const m = w.monsters[0],
+    before = { x: m.x, y: m.y };
+  H.tick(w, { one: { x: 1, y: 0 } }, 0.05);
+  assert.ok(p.x < 2);
+  assert.ok(Math.abs(p.travel - 0.125) < 1e-8);
+  assert.ok(m.travel > 0 && Number.isFinite(m.facing));
+  assert.equal(m.travel, H.distance(before, m));
+  p.x = 1.125;
+  H.tick(w, { one: { x: -1, y: 0 } }, 0.05);
+  assert.equal(p.moving, false);
+  assert.ok(Math.abs(p.travel - 0.125) < 1e-8);
+});
+test('the long gallery exits into the next corridor on all three repeating layouts', () => {
+  for (const n of [1, 2, 3]) {
+    const { w, p } = setup(n);
+    assert.equal(w.grid[4].slice(1, -1), '.'.repeat(23));
+    const corner = { x: 23.5, y: 4.5 };
+    assert.equal(H.route(w, p, corner).length, 22);
+    assert.ok(H.route(w, corner, { x: 15.5, y: 8.5 }).length <= 12);
+  }
+});

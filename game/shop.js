@@ -29,6 +29,27 @@ function createShop({ profile, purchase, useItem, reset, avatarSlot, inRoom, bin
     statusTimer,
     hintTimer;
   const active = () => !shop.hidden;
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  let animation;
+  function showModels() {
+    const goods = skins ? Gear.skins : Gear.items.slice(1);
+    const cards = [...$('#goods').querySelectorAll('canvas')];
+    let last = 0;
+    function frame(t) {
+      if (!active()) return;
+      if (!last || t - last >= 90) {
+        for (const [i, canvas] of cards.entries()) {
+          const { top, bottom } = canvas.getBoundingClientRect();
+          if (!last || (top < innerHeight && bottom > 0))
+            Props.display(canvas, goods[i], avatarSlot(), still.matches ? 0 : t / 1000);
+        }
+        last = t;
+      }
+      if (!still.matches) animation = requestAnimationFrame(frame);
+    }
+    cancelAnimationFrame(animation);
+    frame(performance.now());
+  }
   const selected = () => Gear.items[selection];
   $('#wallet').innerHTML = coin + '<span></span><kbd>B</kbd>';
   $('#wallet').onclick = () => open();
@@ -63,6 +84,7 @@ function createShop({ profile, purchase, useItem, reset, avatarSlot, inRoom, bin
   }
   function close() {
     if (!active()) return;
+    cancelAnimationFrame(animation);
     shop.hidden = true;
     reset();
     $('#play').inert = $('#cover').inert = false;
@@ -77,19 +99,17 @@ function createShop({ profile, purchase, useItem, reset, avatarSlot, inRoom, bin
       const card = document.createElement('article');
       card.id = 'goods-' + g.id;
       card.innerHTML =
-        '<div class="picture">' +
-        (skins ? '<canvas width="114" height="142"></canvas>' : icon(g.id)) +
-        '</div>' +
+        '<div class="picture"><canvas width="114" height="142" aria-hidden="true"></canvas></div>' +
         '<div class="description"><b>' +
         g.name +
         '</b><p>' +
         g.description +
         '</p><div class="deal"><span></span><button></button></div></div>';
-      if (skins) drawPortrait(card.querySelector('canvas'), g.id, avatarSlot());
       card.querySelector('button').onclick = () => purchase(g.id);
       $('#goods').append(card);
     }
     $('#goods').scrollTop = 0;
+    showModels();
     receipt('');
     refresh(true);
   }

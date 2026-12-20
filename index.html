@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#100e0e" />
     <title>100 этажей — Не оглядывайся</title>
-    <link rel="stylesheet" href="./game/style.css?v=31" />
+    <link rel="stylesheet" href="./game/style.css?v=33" />
     <script async src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
   </head>
   <body>
@@ -85,6 +85,12 @@
           </form>
           <button id="openPranks" hidden>Пранк-панель</button>
           <button id="showLeaders">Таблица лидеров <kbd>L</kbd></button>
+          <label class="volume" for="music"
+            >Музыка <input type="range" id="music" min="0" max="100" step="5" /><output
+              id="musicValue"
+              for="music"
+            ></output
+          ></label>
           <button id="centerLook">Выровнять взгляд <kbd>R</kbd></button>
           <div id="voice" hidden>
             <label class="allow-pranks"
@@ -155,11 +161,15 @@
       </dialog>
     </main>
     <script src="./game/gear.js?v=30"></script>
-    <script src="./game/hotel.js?v=29"></script>
-    <script src="./game/view.js?v=29"></script>
-    <script src="./game/shop.js?v=30"></script>
+    <script src="./game/hotel.js?v=33"></script>
+    <script src="./game/mesh.js?v=33"></script>
+    <script src="./game/creatures.js?v=33"></script>
+    <script src="./game/props.js?v=33"></script>
+    <script src="./game/view.js?v=33"></script>
+    <script src="./game/music.js?v=33"></script>
+    <script src="./game/shop.js?v=33"></script>
     <script src="./game/leaders.js?v=29"></script>
     <script src="./game/pranks.js?v=32"></script>
-    <script src="./game/game.js?v=31"></script>
+    <script src="./game/game.js?v=33"></script>
   </body>
 </html>

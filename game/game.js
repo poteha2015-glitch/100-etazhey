@@ -3,6 +3,7 @@
   const game = $('#game'),
     cover = $('#cover'),
     draw = HotelView($('#view'));
+  const score = HotelMusic($('#music'), $('#musicValue'));
   const touchScreen = matchMedia('(pointer:coarse)');
   let world,
     started = false,
@@ -327,7 +328,15 @@
       panelRow: grid[3],
       searched: world.loot.map((o) => o.got),
       freeze: world.freeze,
-      monsters: monsters.map(({ x, y, kind, copy, reveal }) => ({ x, y, kind, copy, reveal })),
+      monsters: monsters.map(({ x, y, kind, copy, reveal, travel, facing }) => ({
+        x,
+        y,
+        kind,
+        copy,
+        reveal,
+        travel,
+        facing,
+      })),
     };
   }
   function receive(m) {
@@ -375,6 +384,7 @@
     prank = null;
     if (host) world.players[me()].pranksOff = !$('#allowPranks').checked;
     started = true;
+    score.start();
     paused = false;
     angle = 0;
     pitch = 0;
@@ -872,6 +882,7 @@
     );
   }
   function roomMenu(create) {
+    score.prepare();
     cover.innerHTML =
       '<h1>' +
       (create ? 'Твоя комната' : 'Вход в комнату') +
@@ -908,6 +919,9 @@
       '</div><div class="menu" ' +
       (badges ? '' : 'id="creatures"') +
       '>' +
+      (badges
+        ? ''
+        : '<div id="modelControls"><button id="motion"></button><button id="artToggle">Рисунки</button><small>Поверни модель пальцем, мышью или стрелками</small></div>') +
       entries
         .map(([id, [title, description]]) => {
           const done = badges && earned.has(id);
@@ -1000,6 +1014,10 @@
     const dt = Math.max(0, Math.min(0.08, (t - last) / 1000));
     last = t;
     update(t, dt);
+    score.update(
+      started && !paused && !shop.active() && !leaders.active() && $('#options').hidden ? world : null,
+      me(),
+    );
     if (started && t - painted >= 30) {
       painted = t;
       hud();

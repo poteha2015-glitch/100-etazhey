@@ -198,7 +198,14 @@ const Hotel = (() => {
   // Coordinates below are relative to the main map. Two panels lead to a
   // separate room above the first corridor, never required for progression.
   function create(floor, coop = false) {
-    const rows = layouts[floor] || maps[(floor - 1) % maps.length];
+    // A long gallery links the entrance to the next corridor on ordinary floors.
+    const rows =
+      layouts[floor] ||
+      maps[(floor - 1) % maps.length].map((row, i) => {
+        if (i === 1 || i === 5) return row.slice(0, -1) + '........#';
+        if (i > 1 && i < 5) return row + '#####..#';
+        return row + '########';
+      });
     const [left, right] =
       { 13: [3, 7], 25: [2, 12], 41: [3, 11], 66: [3, 7], 99: [6, 13] }[floor] ||
       [
@@ -260,7 +267,7 @@ const Hotel = (() => {
             [1, 14],
           ],
         }[floor] || [
-          [9, 1],
+          [floor % 3 ? 9 : 22, 1],
           [1, 9],
           [9, 9],
         ],
@@ -434,7 +441,7 @@ const Hotel = (() => {
           [3, 1],
           [7, 4],
           [2, 9],
-          [13, 13],
+          [layouts[w.floor] ? 13 : 23, layouts[w.floor] ? 13 : 4],
           [4, 2],
           [11, 8],
         ];
@@ -460,7 +467,17 @@ const Hotel = (() => {
     event(w, '+' + o.value + (o.drawer ? ' монет из тумбочки' : ' монеты') + (w.coop ? ' каждому' : ''));
   }
   function addMonster(w, kind, xy) {
-    w.monsters.push({ ...cell(xy), kind, alert: 0, path: [], timer: 0, reveal: 0, copy: 1 });
+    w.monsters.push({
+      ...cell(xy),
+      kind,
+      alert: 0,
+      path: [],
+      timer: 0,
+      reveal: 0,
+      copy: 1,
+      travel: 0,
+      facing: null,
+    });
   }
   function addTwin(w) {
     addMonster(
@@ -507,6 +524,7 @@ const Hotel = (() => {
       hidden: false,
       sneak: false,
       moving: false,
+      travel: 0,
     };
     if (actors(w).length === 2 && !w.monsters.some((m) => m.kind === twinKind)) addTwin(w);
   }
@@ -643,9 +661,13 @@ const Hotel = (() => {
         ((p.sneak && !p.silence ? 1.15 : 2.5) * (p.speed ? 1.65 : 1) * dt) / Math.max(1, Math.hypot(x, y));
       const can = (a, b) =>
         [-0.12, 0.12].every((dx) => [-0.12, 0.12].every((dy) => !wall(w, a + dx, b + dy)));
+      const oldX = p.x,
+        oldY = p.y;
       if (can(p.x + x * step, p.y)) p.x += x * step;
       if (can(p.x, p.y + y * step)) p.y += y * step;
-      p.moving = true;
+      const moved = Math.hypot(p.x - oldX, p.y - oldY);
+      p.travel += moved;
+      p.moving = moved > 0;
     }
     if (w.floor === 13 && p.x >= 16.5 && count(w) < 3) {
       p.x -= 15;
@@ -779,6 +801,18 @@ const Hotel = (() => {
         m.path = [];
         m.timer = 0;
       } else {
+        const dx = x - m.x,
+          dy = y - m.y,
+          step = Math.hypot(dx, dy);
+        if (step > 1e-6) {
+          m.travel += step;
+          const heading = Math.atan2(dy, dx);
+          if (m.facing == null) m.facing = heading;
+          else {
+            const a = heading - m.facing;
+            m.facing += Math.atan2(Math.sin(a), Math.cos(a)) * Math.min(1, dt * 13);
+          }
+        }
         m.x = x;
         m.y = y;
         if (frac === 1) m.path.shift();
