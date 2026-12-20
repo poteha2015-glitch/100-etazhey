@@ -10,7 +10,7 @@ const PROP = {
   tv: [1.12, 1.15, 0], bag: [.51, .65, 0], bin: [.78, 1.1, 0],
   note: [.37, .44, 1.03], sigil: [.38, .43, .9], door: [1.1, 2.45, 0],
   elevator: [1.45, 2.5, 0], fuse: [.16, .3, 1.05], panel: [.55, .7, .9],
-  photo: [.5, .52, 1.02], entity: [.9, 2.35, 0], lamp: [.68, 2.16, 0],
+  photo: [.5, .52, 1.02], entity: [1.7625, 2.35, 0], lamp: [.68, 2.16, 0],
   plant: [.85, 1.2, 0], bed: [1.8, .83, 0], table: [1.24, 1.05, 0],
 };
 
@@ -198,7 +198,7 @@ export class CorridorRenderer {
       const dx = o.x - player.x, dy = o.y - player.y;
       return { object: o, depth: dx * dirX + dy * dirY, lateral: dy * dirX - dx * dirY };
     }).filter(o => o.depth > .12).sort((a, b) => b.depth - a.depth);
-    for (const projected of visible) this._drawObject(projected, palette, horizon, illumination, time, reducedMotion);
+    for (const projected of visible) this._drawObject(projected, palette, horizon, illumination, reducedMotion, player.angle);
     // Soft local light produces a central, almost imperceptible pool of visibility.
     const pool = c.createRadialGradient(w * .5, h * .54, 0, w * .5, h * .54, w * .5);
     pool.addColorStop(0, 'rgba(243,229,169,.035)'); pool.addColorStop(1, 'rgba(243,229,169,0)');
@@ -209,20 +209,21 @@ export class CorridorRenderer {
     for (let y = 1; y < h; y += 3) c.fillRect(0, y, w, 1);
   }
 
-  _drawObject({ object: o, depth, lateral }, palette, horizon, illumination, time, reducedMotion) {
+  _drawObject({ object: o, depth, lateral }, palette, horizon, illumination, reducedMotion, angle) {
     const [ow, oh, oz] = PROP[o.type] || PROP.note;
     const c = this.ctx, scale = this.focal / depth;
     const sw = ow * scale, sh = oh * scale;
     const cx = this.width / 2 + lateral * scale;
-    const drift = o.type === 'entity' && !reducedMotion ? Math.sin(time * .65) * scale * .012 : 0;
-    const left = cx - sw / 2 + drift;
+    const left = cx - sw / 2;
     const top = horizon + (this.eye - oz - oh) * scale;
     if (left > this.width || left + sw < 0 || sh < 2) return;
-    const original = this._sprite(o.type, o.variant || '', o.label || '');
     const brightness = clamp(Math.exp(-depth / (palette.range * 1.2)) * (illumination * .7 + .3), .05, 1);
     const tint = this.shadeCtx;
     tint.clearRect(0, 0, 192, 256);
-    tint.drawImage(original, 0, 0);
+    if (o.type === 'entity') {
+      const yaw = o.facing == null ? 0 : angle + Math.PI - o.facing;
+      Creatures.draw(tint, 96, 252, 248, 7, yaw, o.travel || 0, reducedMotion || !o.travel);
+    } else tint.drawImage(this._sprite(o.type, o.variant || '', o.label || ''), 0, 0);
     tint.globalCompositeOperation = 'source-atop';
     tint.fillStyle = css(palette.fog, 1 - brightness);
     tint.fillRect(0, 0, 192, 256);
@@ -317,10 +318,6 @@ export class CorridorRenderer {
       rect(83, 137, 24, 40, '#374634');
       ellipse(120, 166, 9, 11, '#b8ad86'); rect(113, 177, 14, 27, '#505b48');
       text('ВЧЕРА', 96, 231, 15, '#5f624c');
-    } else if (type === 'entity') {
-      const aura = c.createRadialGradient(96, 136, 10, 96, 136, 107); aura.addColorStop(0, '#020705ee'); aura.addColorStop(.65, '#06100cc9'); aura.addColorStop(1, '#07100b00'); c.fillStyle = aura; c.fillRect(0, 0, 192, 256);
-      c.fillStyle = '#030806'; c.beginPath(); c.moveTo(71, 66); c.quadraticCurveTo(40, 75, 33, 161); c.lineTo(20, 215); c.lineTo(33, 218); c.lineTo(60, 140); c.lineTo(59, 253); c.lineTo(80, 253); c.lineTo(96, 176); c.lineTo(109, 253); c.lineTo(132, 253); c.lineTo(128, 128); c.lineTo(161, 220); c.lineTo(174, 218); c.lineTo(145, 98); c.quadraticCurveTo(139, 72, 119, 65); c.closePath(); c.fill();
-      ellipse(96, 39, 22, 33, '#050a07'); line(91, 32, 103, 32, '#70806b80', 1);
     } else if (type === 'lamp') {
       ellipse(96, 249, 57, 7, '#211e17'); rect(90, 74, 12, 175, '#635842');
       const g = c.createLinearGradient(36, 0, 157, 89); g.addColorStop(0, '#958c61'); g.addColorStop(.5, '#e3d19a'); g.addColorStop(1, '#a79968'); c.fillStyle = g;

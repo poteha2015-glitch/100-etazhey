@@ -1,4 +1,4 @@
-// The same artwork is used on the floor and in the bestiary.
+// Preserve the original illustrations for the bestiary and pranks.
 const shadows = new Image(),
   firstShadow = new Image();
 shadows.src = './game/shadows.png';
@@ -148,104 +148,134 @@ function drawPortrait(canvas, id, slot = 1, monster = false) {
   c.restore();
 }
 function illustrateRecords() {
-  for (const canvas of document.querySelectorAll('#creatures canvas')) {
-    const kind = Number(canvas.dataset.kind);
-    if (kind === Hotel.twinKind) {
-      drawPortrait(canvas, 'classic', 1, true);
-      continue;
-    }
-    const atlas = kind === 5 ? firstShadow : shadows;
-    const paint = () => {
-      const c = canvas.getContext('2d');
+  const grid = document.querySelector('#creatures');
+  const toggle = grid.querySelector('#motion'),
+    art = grid.querySelector('#artToggle');
+  let walking = !matchMedia('(prefers-reduced-motion: reduce)').matches,
+    drawings = false;
+  let elapsed = 0,
+    previous = 0;
+  const models = [...grid.querySelectorAll('canvas')].map((canvas, i) => {
+    const kind = i + 1,
+      c = canvas.getContext('2d');
+    let yaw = [-0.63, -0.69, -0.55, -0.39, -0.52, -0.41][i],
+      drag = null;
+    canvas.setAttribute('role', 'slider');
+    canvas.setAttribute('aria-label', Hotel.name(kind) + ' · поворот');
+    canvas.setAttribute('aria-valuemax', '360');
+    function paint() {
+      c.clearRect(0, 0, 440, 336);
+      if (drawings) {
+        if (kind === Hotel.twinKind) return drawPortrait(canvas, 'classic', 1, true);
+        c.save();
+        c.translate(220, 168);
+        drawShadow(c, kind, 310);
+        c.restore();
+        return;
+      }
       c.save();
-      c.translate(canvas.width / 2, canvas.height / 2);
-      c.shadowBlur = 22;
-      c.shadowColor = '#080509';
-      drawShadow(c, kind, canvas.height * 0.94);
+      c.translate(220, 304);
+      c.scale(1, 0.15);
+      const shade = c.createRadialGradient(0, 0, 10, 0, 0, 141);
+      shade.addColorStop(0, '#08050af0');
+      shade.addColorStop(1, '#130d0a00');
+      c.fillStyle = shade;
+      c.fillRect(-142, -142, 284, 284);
+      c.lineWidth = 2;
+      for (const r of [131, 143]) {
+        c.strokeStyle = '#cfa16477';
+        c.beginPath();
+        c.arc(0, 0, r, 0, 2 * Math.PI);
+        c.stroke();
+      }
       c.restore();
+      Creatures.draw(
+        c,
+        220,
+        304,
+        kind === 4 ? 264 : 279,
+        kind,
+        yaw,
+        elapsed * [0.81, 0.94, 0.88, 0.86, 1.04, 0.93][i],
+        false,
+        { reveal: true },
+      );
+    }
+    function rotate(a) {
+      yaw = a;
+      canvas.setAttribute('aria-valuenow', Math.round(((((yaw * 180) / Math.PI) % 360) + 360) % 360));
+      paint();
+    }
+    canvas.onpointerdown = (e) => {
+      if (drawings || e.button !== 0) return;
+      drag = { x: e.clientX, yaw, id: e.pointerId };
+      canvas.setPointerCapture(e.pointerId);
     };
-    if (atlas.complete) paint();
-    else atlas.addEventListener('load', paint, { once: true });
+    canvas.onpointermove = (e) => {
+      if (drag?.id === e.pointerId)
+        rotate(drag.yaw + ((e.clientX - drag.x) * Math.PI * 2) / canvas.clientWidth);
+    };
+    canvas.onlostpointercapture = () => (drag = null);
+    canvas.onkeydown = (e) => {
+      if (drawings || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+      e.preventDefault();
+      rotate(yaw + (e.key === 'ArrowLeft' ? -0.25 : 0.25));
+    };
+    rotate(yaw);
+    return { canvas, paint };
+  });
+  function controls() {
+    toggle.disabled = drawings;
+    toggle.textContent = walking ? 'Остановить шаг' : 'Включить ходьбу';
+    art.textContent = drawings ? '3D-модели' : 'Рисунки';
+    grid.querySelector('small').hidden = drawings;
+    for (const { canvas } of models) {
+      canvas.tabIndex = drawings ? -1 : 0;
+      canvas.setAttribute('aria-disabled', drawings);
+    }
   }
-}
-
-function drawCoin(ctx, h) {
-  ctx.save();
-  ctx.scale(h, h);
-  ctx.shadowColor = '#ffd354';
-  ctx.shadowBlur = 10;
-  ctx.fillStyle = '#9e531f';
-  ctx.beginPath();
-  ctx.arc(0.035, 0.035, 0.48, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.shadowBlur = 0;
-  const gold = ctx.createLinearGradient(-0.2, -0.4, 0.18, 0.45);
-  gold.addColorStop(0, '#fff6b8');
-  gold.addColorStop(0.4, '#ffcb49');
-  gold.addColorStop(1, '#b76717');
-  ctx.fillStyle = gold;
-  ctx.beginPath();
-  ctx.arc(0, 0, 0.47, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.lineWidth = 0.038;
-  ctx.strokeStyle = '#a46920';
-  ctx.beginPath();
-  ctx.arc(0, 0, 0.36, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.fillStyle = '#ad631e';
-  ctx.beginPath();
-  ctx.moveTo(0, -0.29);
-  ctx.lineTo(0.18, 0);
-  ctx.lineTo(0, 0.29);
-  ctx.lineTo(-0.18, 0);
-  ctx.fill();
-  ctx.fillStyle = '#ffec94';
-  ctx.beginPath();
-  ctx.moveTo(0, -0.25);
-  ctx.lineTo(-0.13, 0);
-  ctx.lineTo(0, 0.18);
-  ctx.fill();
-  ctx.restore();
-}
-function drawDrawer(ctx, h, opened) {
-  ctx.save();
-  ctx.scale(h, h);
-  const wood = ctx.createLinearGradient(-0.5, 0, 0.5, 0);
-  wood.addColorStop(0, '#4e2f20');
-  wood.addColorStop(0.45, '#a06439');
-  wood.addColorStop(1, '#63371e');
-  ctx.fillStyle = '#311c14';
-  ctx.fillRect(-0.53, -0.42, 1.06, 0.84);
-  for (const x of [-0.5, 0.4]) ctx.fillRect(x, 0.41, 0.1, 0.09);
-  for (const y of [-0.36, 0.023]) {
-    ctx.fillStyle = wood;
-    ctx.fillRect(-0.465, y, 0.93, 0.335);
-    ctx.strokeStyle = '#c8914c';
-    ctx.lineWidth = 0.012;
-    ctx.strokeRect(-0.42, y + 0.035, 0.84, 0.265);
-    ctx.fillStyle = '#2d1f17';
-    ctx.fillRect(-0.113, y + 0.13, 0.226, 0.069);
-    ctx.fillStyle = '#facc7a';
-    ctx.fillRect(-0.11, y + 0.13, 0.22, 0.036);
+  function repaint() {
+    for (const { paint } of models) paint();
   }
-  if (opened) {
-    ctx.fillStyle = '#1f120e';
-    ctx.fillRect(-0.465, -0.36, 0.93, 0.205);
+  for (const image of [shadows, firstShadow])
+    if (!image.complete)
+      image.addEventListener(
+        'load',
+        () => {
+          if (drawings && grid.isConnected) repaint();
+        },
+        { once: true },
+      );
+  art.onclick = () => {
+    drawings = !drawings;
+    controls();
+    repaint();
+  };
+  toggle.onclick = () => {
+    walking = !walking;
+    controls();
+  };
+  controls();
+  function animate(now) {
+    if (!grid.isConnected) return;
+    if (!walking || drawings) previous = now;
+    else if (now - previous >= 50) {
+      elapsed += Math.min(0.1, (now - previous) / 1000);
+      previous = now;
+      for (const { canvas, paint } of models) {
+        const { top, bottom } = canvas.getBoundingClientRect();
+        if (top < innerHeight && bottom > 0) paint();
+      }
+    }
+    requestAnimationFrame(animate);
   }
-  ctx.fillStyle = wood;
-  ctx.fillRect(-0.575, -0.49, 1.15, 0.064);
-  ctx.fillStyle = '#dca35b';
-  ctx.fillRect(-0.575, -0.5, 1.15, 0.016);
-  if (!opened) {
-    ctx.translate(0, -0.62);
-    drawCoin(ctx, 0.23);
-  }
-  ctx.restore();
+  requestAnimationFrame(animate);
 }
 
 // A ray-cast corridor and procedurally painted surfaces. All materials are local.
 function HotelView(canvas) {
   const ctx = canvas.getContext('2d', { alpha: false });
+  const furniture = Props.room();
   let W, H, material, materialKey, planes, lights;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const palettes = {
@@ -254,13 +284,163 @@ function HotelView(canvas) {
     41: ['#97798b', '#342336', '#5a3f50', '#f4beb2'],
     66: ['#768392', '#192734', '#445064', '#ceeaff'],
     99: ['#973734', '#2e171e', '#762425', '#ffac73'],
-    hotel: ['#b8a074', '#442c24', '#84623d', '#f4cc82'],
+    hotel: ['#988466', '#422523', '#795538', '#f4bf72'],
   };
   function surface(size) {
     const c = document.createElement('canvas');
     c.width = size;
     c.height = size;
     return c.getContext('2d');
+  }
+  // Under the peeled wallpaper, the eye follows the viewer along the wall.
+  // Cache one texture per visible socket instead of painting once per ray.
+  function watchingWall(wall, rand) {
+    const base = surface(256);
+    base.drawImage(wall, 0, 0);
+    const tau = Math.PI * 2;
+    const stain = base.createRadialGradient(128, 101, 12, 128, 101, 101);
+    stain.addColorStop(0, '#090407');
+    stain.addColorStop(0.4, '#200c0cde');
+    stain.addColorStop(1, '#29151b00');
+    base.fillStyle = stain;
+    base.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 62; i++) {
+      const angle = rand() * tau;
+      let x = 128 + Math.cos(angle) * 27,
+        y = 100 + Math.sin(angle) * 13;
+      const n = 3 + rand() * 12;
+      for (let j = 0; j < n; j++) {
+        base.beginPath();
+        base.moveTo(x, y);
+        const dir = angle + rand() * 1.8 - 0.9;
+        x += Math.cos(dir) * 8;
+        y += Math.sin(dir) * 6;
+        base.lineTo(x, y);
+        base.strokeStyle = i % 2 ? '#160a0be0' : '#33110dd9';
+        base.lineWidth = (1 - j / n) * (i % 3 === 0 ? 4 : 1.75);
+        base.stroke();
+      }
+    }
+    for (let i = 0; i < 31; i++) {
+      const x = 89 + rand() * 77;
+      base.fillStyle = '#16090c81';
+      base.fillRect(x, 104, rand() * 3, rand() * 66);
+    }
+    const cache = new Map();
+    function eye(key, side, distance, time) {
+      let e = cache.get(key);
+      if (!e) {
+        if (cache.size >= 14) cache.delete(cache.keys().next().value);
+        e = { c: surface(256) };
+        cache.set(key, e);
+      }
+      const blink = reduced ? 1 : Math.min(1, Math.abs(((time + key * 0.73) % 4.8) - 2.4) * 6);
+      const x = 128 + Math.round((22 * side) / Math.hypot(distance, side));
+      const y = 101 + Math.round(3 / Math.max(0.7, distance));
+      const lift = Math.round(blink * 22);
+      if (e.lift === lift && e.x === x && e.y === y) return e.c.canvas;
+      Object.assign(e, { lift, x, y });
+      const c = e.c;
+      c.drawImage(base.canvas, 0, 0);
+      c.save();
+      c.translate(128, 101);
+      c.scale(1, 0.74);
+      c.translate(-128, -101);
+      c.beginPath();
+      c.moveTo(72, 101);
+      c.bezierCurveTo(108, 101 - lift * 1.6, 145, 101 - lift * 1.35, 184, 101);
+      c.bezierCurveTo(150, 101 + lift * 0.99, 111, 101 + lift * 1.03, 72, 101);
+      c.closePath();
+      c.strokeStyle = '#14070a';
+      c.lineWidth = 7;
+      c.stroke();
+      c.clip();
+      const white = c.createRadialGradient(129, 106, 4, 125, 99, 51);
+      white.addColorStop(0, '#fff6d8');
+      white.addColorStop(0.5, '#e3bc94');
+      white.addColorStop(0.8, '#892e1c');
+      white.addColorStop(1, '#290d0f');
+      c.fillStyle = white;
+      c.fill();
+      function disk(x, y, r, fill) {
+        c.fillStyle = fill;
+        c.beginPath();
+        c.arc(x, y, r, 0, tau);
+        c.fill();
+      }
+      const iris = c.createRadialGradient(x, y, 5, x, y, 20);
+      for (const [a, b] of [
+        [0, '#0e0709'],
+        [0.46, '#ffb833'],
+        [0.74, '#c8230c'],
+        [1, '#12070a'],
+      ])
+        iris.addColorStop(a, b);
+      disk(x, y, 21, '#0a0406');
+      disk(x, y, 20, iris);
+      for (let i = 0; i < 45; i++) {
+        const a = (i * tau) / 45;
+        c.strokeStyle = '#30020688';
+        c.lineWidth = 0.9;
+        c.beginPath();
+        c.moveTo(x + Math.cos(a) * 11, y + Math.sin(a) * 11);
+        c.lineTo(x + Math.cos(a) * 19, y + Math.sin(a) * 19);
+        c.stroke();
+      }
+      disk(x, y, 10, '#07040a');
+      disk(x - 6, y - 6, 3.8, '#fffff5');
+      disk(x + 6, y + 6, 1.3, '#ffdeb7');
+      c.restore();
+      return c.canvas;
+    }
+    return eye;
+  }
+  // Seamless worn runner and coffered ceiling, sampled in world space.
+  function textiles(rand) {
+    const c = surface(128);
+    c.fillStyle = '#651e21';
+    c.fillRect(0, 0, 128, 128);
+    c.translate(64, 64);
+    function diamond(r, color, width) {
+      c.strokeStyle = color;
+      c.lineWidth = width;
+      c.beginPath();
+      c.moveTo(r, 0);
+      c.lineTo(0, r);
+      c.lineTo(-r, 0);
+      c.lineTo(0, -r);
+      c.closePath();
+      c.stroke();
+    }
+    diamond(53, '#370f18', 6);
+    diamond(50, '#af7448', 1.8);
+    diamond(42, '#c28a4b', 2);
+    diamond(39, '#230f13', 3);
+    diamond(17, '#905627', 3);
+    for (let i = 0; i < 8; i++) {
+      c.rotate(Math.PI / 4);
+      c.strokeStyle = '#b78445';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(0, 5);
+      c.bezierCurveTo(-14, 18, 0, 20, 0, 34);
+      c.bezierCurveTo(0, 20, 14, 18, 0, 5);
+      c.stroke();
+      if (i % 2 === 0) {
+        c.fillStyle = '#d9994a';
+        c.fillRect(-3, 48, 6, 6);
+      } else {
+        c.fillStyle = '#320e12';
+        c.fillRect(-7, 60, 14, 30);
+        diamond(6, '#d9994a', 1);
+      }
+    }
+    const pixels = c.getImageData(0, 0, 128, 128).data;
+    for (let i = 0; i < pixels.length; i += 4) {
+      const k = 0.59 + rand() * 0.44;
+      for (let j = 0; j < 3; j++) pixels[i + j] *= k;
+    }
+    return pixels;
   }
   function materials(floor, loop) {
     let seed = 76;
@@ -317,8 +497,18 @@ function HotelView(canvas) {
     }
     for (let i = 0; i < 7000; i++)
       rect(rand() > 0.5 ? '#fff5cf11' : '#160f1222', rand() * 256, rand() * 256, rand() * 3, rand() * 4);
+    for (let i = 0; i < 44; i++) {
+      const x = rand() * 256,
+        y = rand() * 162,
+        r = rand() * 36 + 6;
+      const mould = c.createRadialGradient(x, y, 0, x, y, r);
+      mould.addColorStop(0, '#19111557');
+      mould.addColorStop(1, '#120f1400');
+      rect(mould, x - r, y - r, r * 2, r * 2);
+      if (i % 2 === 0) rect('#170b0d1d', x, y, rand() * 2, rand() * 71);
+    }
     const light = c.createLinearGradient(0, 0, 0, 256);
-    light.addColorStop(0, '#0007');
+    light.addColorStop(0, '#080711d4');
     light.addColorStop(0.24, '#0000');
     light.addColorStop(1, '#0006');
     c.fillStyle = light;
@@ -362,14 +552,46 @@ function HotelView(canvas) {
     halo.addColorStop(1, '#ffb35500');
     lamp.fillStyle = halo;
     lamp.fillRect(0, 0, 256, 220);
-    lamp.fillStyle = '#372517';
-    lamp.fillRect(118, 54, 20, 46);
-    lamp.fillStyle = '#fff2c7';
-    lamp.fillRect(120, 58, 16, 34);
-    lamp.fillStyle = '#a47b47';
-    lamp.fillRect(116, 56, 24, 3);
-    lamp.fillRect(116, 91, 24, 3);
-    return { wall: c.canvas, panel: panel.canvas, sign: sign.canvas, lamp: lamp.canvas };
+    const metal = lamp.createLinearGradient(107, 0, 149, 0);
+    ['#422417', '#c49249', '#fde6a1', '#784018', '#2b1c15'].forEach((v, i) => metal.addColorStop(i / 4, v));
+    lamp.fillStyle = metal;
+    lamp.shadowColor = '#080509ee';
+    lamp.shadowBlur = 6;
+    lamp.shadowOffsetY = 3;
+    lamp.beginPath();
+    lamp.ellipse(128, 85, 11, 24, 0, 0, Math.PI * 2);
+    lamp.fill();
+    lamp.fillRect(125, 77, 6, 37);
+    lamp.shadowBlur = lamp.shadowOffsetY = 0;
+    lamp.fillStyle = '#ffce79';
+    lamp.shadowBlur = 11;
+    lamp.shadowColor = gold;
+    lamp.beginPath();
+    lamp.moveTo(117, 48);
+    lamp.lineTo(139, 48);
+    lamp.lineTo(147, 82);
+    lamp.lineTo(109, 82);
+    lamp.fill();
+    lamp.shadowBlur = 0;
+    lamp.fillStyle = '#fff9da';
+    lamp.fillRect(122, 50, 12, 30);
+    lamp.fillStyle = metal;
+    for (const [x, y, w, h] of [
+      [115, 47, 26, 3],
+      [107, 81, 42, 4],
+      [114, 86, 28, 2],
+      [121, 103, 14, 4],
+      [125, 40, 6, 7],
+    ])
+      lamp.fillRect(x, y, w, h);
+    return {
+      wall: c.canvas,
+      panel: panel.canvas,
+      sign: sign.canvas,
+      lamp: lamp.canvas,
+      eye: watchingWall(c.canvas, rand),
+      rug: textiles(rand),
+    };
   }
   function resize() {
     const { clientWidth: w, clientHeight: h } = canvas;
@@ -422,7 +644,7 @@ function HotelView(canvas) {
       const delta = horizon - (y * 2 + 1);
       const ceiling = delta > 0;
       const d = Math.min(40, (focal * 0.825) / Math.max(0.001, Math.abs(delta))),
-        k = Math.max(0.08, 1 - d * 0.09);
+        k = 1 / (1 + 0.17 * d + 0.029 * d * d);
       let wx = p.x + d * (ca + (sa * width) / focal),
         wy = p.y + d * (sa - (ca * width) / focal);
       for (let x = 0; x < width; x++, wx -= (2 * d * sa) / focal, wy += (2 * d * ca) / focal) {
@@ -431,29 +653,46 @@ function HotelView(canvas) {
         const seam = u < 0.023 || v < 0.023;
         const edge = (u > 0.05 && u < 0.07) || (v > 0.05 && v < 0.07);
         const i = (x + y * width) * 4;
+        const cx = u - 0.5,
+          cy = v - 0.5;
+        const squared = cx * cx + cy * cy;
+        const onRow = Math.floor(wy) % 3 === 1;
+        const onCol = Math.floor(wx) % 4 === 3;
+        const nearLamp = onRow && onCol && !dark;
+        const glow = nearLamp ? Math.max(0, 1 - squared * 2.7) : 0;
         if (ceiling) {
-          const bulb =
-            !dark &&
-            Math.floor(wx) % 3 === 1 &&
-            Math.floor(wy) % 3 === 1 &&
-            u > 0.1 &&
-            u < 0.9 &&
-            v > 0.3 &&
-            v < 0.7;
-          const top = bulb ? 279 * k + 55 : (seam ? 47 : edge ? 92 : 122) * k;
-          data[i] = top;
-          data[i + 1] = top * (red ? 0.46 : 0.9);
-          data[i + 2] = top * (purple ? 1 : school ? 0.82 : 0.7);
-        } else {
-          const rug = school
-            ? (Math.floor(wx) + Math.floor(wy)) % 2 === 0
-              ? 108
-              : 72
-            : (edge ? 133 : seam ? 72 : 87) + ((x * 13 + y * 7) % 11);
-          const value = rug * k;
+          const bulb = nearLamp && squared < 0.067;
+          const top = bulb
+            ? squared < 0.019
+              ? 338
+              : squared < 0.027
+                ? 149
+                : squared < 0.043
+                  ? 36
+                  : squared < 0.05
+                    ? 144
+                    : 46
+            : (seam ? 18 : edge ? 90 : 65) + glow * 123;
+          const light = top * k + (bulb && squared < 0.02 ? 100 : 0);
+          data[i] = light + 6;
+          data[i + 1] = light * (red ? 0.44 : bulb || glow ? 0.78 : 0.86) + 5;
+          data[i + 2] = light * (purple ? 1 : bulb || glow ? 0.51 : 0.85) + 9;
+        } else if (school) {
+          const value = (seam ? 39 : (Math.floor(wx) + Math.floor(wy)) % 2 === 0 ? 108 : 72) * k;
           data[i] = value;
-          data[i + 1] = value * (red ? 0.3 : school ? 1.06 : 0.68);
-          data[i + 2] = value * (purple ? 0.86 : school ? 0.92 : 0.46);
+          data[i + 1] = value * 1.06;
+          data[i + 2] = value * 0.92;
+        } else {
+          const pixel = (((v * 128) | 0) * 128 + ((u * 128) | 0)) * 4;
+          const light = k * (0.87 + glow * 0.52);
+          const border = Math.abs(cy);
+          const runner = Math.floor(wy) === 4 || floor === 13;
+          const trim = runner && border > 0.398;
+          const band = border > 0.47 ? 36 : border > 0.453 ? 160 : border > 0.425 ? 65 : 114;
+          const carpet = material.rug;
+          data[i] = (trim ? band : carpet[pixel]) * light + 7;
+          data[i + 1] = (trim ? band * 0.64 : carpet[pixel + 1]) * light + 5;
+          data[i + 2] = (trim ? band * 0.34 : carpet[pixel + 2]) * light * (purple ? 1.8 : 1) + 10;
         }
         data[i + 3] = 255;
       }
@@ -516,180 +755,118 @@ function HotelView(canvas) {
         strip = Math.floor((u - Math.floor(u)) * 256);
       const tx = (side === 0 ? rx > 0 : ry < 0) ? strip : 255 - strip;
       let tex = material.wall;
-      if (my === 3 && side === 1 && sy < 0 && world.panels.some((o) => Math.floor(o.x) === mx))
-        tex = material.panel;
-      else if ((mx + my * 2) % 6 === 1 && !dark) tex = material.lamp;
-      else if ((mx + my * 2) % 6 === 4 || (floor === 13 && mx % 5 === 0)) tex = material.sign;
+      const index = mx + my * 17 + side * 7;
+      const marked = my === 3 && side === 1 && sy < 0 && world.panels.some((o) => Math.floor(o.x) === mx);
+      const watch = (my === 3 && mx === 2 && side === 1) || (index + floor) % 8 === 0;
+      if (marked) tex = material.panel;
+      else if (watch) {
+        const along = side === 0 ? (p.y - my - 0.5) * sx : -(p.x - mx - 0.5) * sy;
+        const distance = side === 0 ? Math.abs(p.x - mx - 0.5) - 0.5 : Math.abs(p.y - my - 0.5) - 0.5;
+        tex = material.eye(index, along, distance, time);
+      } else if (!dark && (index % 5 === 1 || (my === 3 && mx % 4 === 1))) tex = material.lamp;
+      else if (index % 9 === 2 || (floor === 13 && mx % 5 === 0)) tex = material.sign;
       ctx.drawImage(tex, tx, 0, 1, 256, x, top, 2, h);
-      ctx.fillStyle =
-        'rgba(6,5,9,' + Math.min(0.94, 0.05 + d * (p.lamp ? 0.052 : 0.083) + (side === 0 ? 0.12 : 0)) + ')';
+      const flicker = reduced ? 0 : 0.027 * Math.sin(time * 2.9 + mx) + 0.019 * Math.sin(time * 6.17 + my);
+      const falloff = tex === material.lamp ? 0.047 : p.lamp ? 0.092 : 0.153;
+      const shade = Math.min(
+        0.965,
+        Math.max(0, 1 - 1 / (1 + d * falloff + d * d * 0.024) + flicker + (side === 0 ? 0.078 : 0)),
+      );
+      ctx.fillStyle = 'rgba(6,6,13,' + shade + ')';
       ctx.fillRect(x, top, 2, h);
     }
+    const cam = { world, p, ca, sa, focal, depth, horizon, ctx, W, H, reduced };
     function sprite(o) {
       const { x, y, type, kind } = o;
+      if (Props.furniture.has(type)) return furniture(cam, o);
       const dx = x - p.x,
         dy = y - p.y,
         z = dx * ca + dy * sa;
       if (z < 0.13) return;
-      const sx = W / 2 + (focal * (dy * ca - dx * sa)) / z;
-      if (sx < 0 || sx >= W || depth[Math.floor(sx)] < z * 0.97) return;
+      const person = type === 'person';
+      const model = person ? Hotel.twinKind : type === 'shadow' ? kind : 0;
       const size =
-        {
-          coin: 0.19,
-          drawer: 0.62,
-          key: 0.28,
-          mirage: 0.28,
-          battery: 0.26,
-          door: 1.55,
-          closet: 1.34,
-          person: 1.25,
-          board: 1.04,
-          clock: 0.6,
-          desk: 0.6,
-          tv: 0.9,
-          bag: 0.55,
-        }[type] || 1.46;
+        Creatures.heights[model] ||
+        { coin: 0.204, key: 0.355, mirage: 0.355, battery: 0.285, bag: 0.52 }[type];
       const unit = focal / z,
-        h = unit * size,
-        w = h * 0.55;
-      const offset =
-        { coin: 0.45, key: 0.26, mirage: 0.26, battery: 0.26, clock: 1, board: 0.88 }[type] ?? size / 2;
+        h = unit * size;
+      const sx = W / 2 + unit * (dy * ca - dx * sa);
+      if (sx < -0.76 * h || sx >= W + 0.76 * h) return;
+      const resting = model || type === 'bag';
+      const t = reduced ? 0 : time;
+      const offset = resting
+        ? size / 2
+        : (type === 'key' || type === 'mirage' ? 0.607 : 0.49) + 0.032 * Math.sin(t * 2.7 + x + y);
       const cy = horizon + unit * (0.825 - offset);
+      if (cy + h * 0.69 < 0 || cy - h * 0.72 > H) return;
+      let start = -1,
+        visible = false;
+      const end = Math.min(W, Math.ceil(sx + h * 0.79 + 15));
       ctx.save();
-      ctx.translate(sx, cy);
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#0d09105c';
       ctx.beginPath();
-      ctx.ellipse(0, unit * offset, w * 0.53, h * 0.05, 0, 0, Math.PI * 2);
-      ctx.fill();
-      if (type === 'person') {
-        ctx.save();
-        ctx.scale(h, h);
-        drawAvatar(ctx, o.bag?.skin, o.slot, o.reveal, o.caught);
+      for (let i = Math.max(0, Math.floor(sx - h * 0.79 - 15)); i <= end; i++) {
+        if (i < end && depth[i] >= z * 0.97) {
+          if (start < 0) start = i;
+        } else if (start >= 0) {
+          ctx.rect(start, 0, i - start, H);
+          start = -1;
+          visible = true;
+        }
+      }
+      if (!visible) {
         ctx.restore();
-        ctx.fillStyle = o.caught || o.reveal ? '#ff8b7b' : '#e6f4f0';
-        ctx.shadowColor = '#000';
-        ctx.shadowBlur = 3;
-        ctx.font = 'bold ' + Math.max(11, Math.min(18, h * 0.13)) + 'px system-ui';
-        ctx.fillText(
-          o.caught ? 'СПАСТИ · ' + Hotel.label(o) : o.reveal ? 'ДВОЙНИК' : Hotel.label(o),
-          0,
-          -h * (o.caught ? 0.09 : 0.54) - 10,
-          Math.min(W * 0.48, 190),
-        );
-      } else if (type === 'battery') {
-        ctx.fillStyle = '#a5ece6';
-        ctx.shadowColor = '#64edda';
-        ctx.shadowBlur = 9;
-        ctx.fillRect(-w / 2, -h * 0.4, w, h * 0.86);
-        ctx.fillRect(-w * 0.26, -h / 2, w * 0.52, h * 0.15);
-        ctx.fillStyle = '#244342';
-        ctx.fillRect(-w * 0.32, -h * 0.18, w * 0.64, h * 0.54);
-        ctx.fillStyle = '#a5ece6';
-        ctx.font = 'bold ' + h * 0.4 + 'px sans-serif';
-        ctx.fillText('+', 0, h * 0.09);
-      } else if (type === 'board' || type === 'tv') {
-        ctx.fillStyle = type === 'tv' ? '#271f1f' : '#835936';
-        ctx.fillRect(-h * 0.73, -h / 2, h * 1.46, h);
-        ctx.fillStyle = type === 'tv' ? '#7d767d' : '#1c3834';
-        ctx.fillRect(-h * 0.67, -h * 0.44, h * 1.34, h * 0.84);
-        if (type === 'tv') {
-          ctx.fillStyle = '#fff3';
-          for (let i = -20; i <= 20; i++) ctx.fillRect(-h * 0.67, h * i * 0.019, h * 1.34, h * 0.005);
-        }
-        ctx.fillStyle = '#f8edd3';
-        ctx.font = 'bold ' + h * 0.16 + 'px Georgia';
-        ctx.fillText(type === 'tv' ? '07:12' : 'УРОК № 25', 0, -h * 0.12);
-        ctx.font = h * 0.11 + 'px Georgia';
-        ctx.fillText(type === 'tv' ? 'СНОВА ДОМА' : 'КТО ОСТАЛСЯ?', 0, h * 0.12);
-      } else if (type === 'clock') {
-        ctx.fillStyle = '#211c21';
-        ctx.fillRect(-h * 0.52, -h * 0.22, h * 1.04, h * 0.44);
-        ctx.fillStyle = '#f5c087';
-        ctx.font = 'bold ' + h * 0.29 + 'px monospace';
-        ctx.fillText('07:' + (12 + world.loop), 0, 0);
-      } else if (type === 'desk') {
-        ctx.fillStyle = '#422816';
-        for (const a of [-0.61, 0.53]) ctx.fillRect(a * h, -h * 0.4, h * 0.09, h * 0.9);
-        ctx.fillStyle = '#95663d';
-        ctx.fillRect(-h * 0.7, -h * 0.5, h * 1.4, h * 0.29);
-        ctx.fillStyle = '#e2b680';
-        ctx.fillRect(-h * 0.7, -h * 0.5, h * 1.4, h * 0.05);
-      } else if (type === 'bag') {
-        ctx.fillStyle = '#15141b';
-        ctx.beginPath();
-        ctx.ellipse(0, h * 0.07, h * 0.36, h * 0.42, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillRect(-h * 0.14, -h * 0.48, h * 0.28, h * 0.16);
-      } else if (type === 'door' || type === 'closet') {
-        let g = ctx.createLinearGradient(-w / 2, 0, w / 2, 0);
-        g.addColorStop(0, '#24150e');
-        g.addColorStop(0.45, '#805333');
-        g.addColorStop(1, '#392218');
-        ctx.fillStyle = g;
-        ctx.fillRect(-w / 2, -h / 2, w, h);
-        ctx.strokeStyle = '#a0784e';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(-w * 0.39, -h * 0.43, w * 0.78, h * 0.86);
-        for (let j = 0; j < 20; j++) {
-          let xx = -w * 0.46 + j * w * 0.047;
-          ctx.strokeStyle = j % 2 ? '#ffffff12' : '#160c0855';
-          ctx.beginPath();
-          ctx.moveTo(xx, -h * 0.48);
-          ctx.lineTo(xx + Math.sin(j) * w * 0.025, h * 0.48);
-          ctx.stroke();
-        }
-        ctx.strokeStyle = '#b48a60';
-        ctx.strokeRect(-w * 0.32, -h * 0.38, w * 0.64, h * 0.35);
-        ctx.strokeRect(-w * 0.32, h * 0.04, w * 0.64, h * 0.35);
-        let brass = ctx.createRadialGradient(w * 0.3, -h * 0.01, 0, w * 0.32, 0, Math.max(2, w * 0.08));
-        brass.addColorStop(0, '#fff0ad');
-        brass.addColorStop(0.45, '#bc9146');
-        brass.addColorStop(1, '#493018');
-        ctx.fillStyle = brass;
-        ctx.beginPath();
-        ctx.arc(w * 0.32, 0, Math.max(2, w * 0.07), 0, Math.PI * 2);
-        ctx.fill();
-        if (type === 'door') {
-          ctx.fillStyle = '#b79860';
-          ctx.fillRect(-w * 0.16, -h * 0.29, w * 0.32, h * 0.1);
-          ctx.fillStyle = '#30251a';
-          ctx.font = 'bold ' + Math.max(5, h * 0.07) + 'px serif';
-          ctx.fillText(String(floor).padStart(3, '0'), 0, -h * 0.24);
-        }
-      } else if (type === 'key' || type === 'mirage') {
-        ctx.shadowColor = '#ffd15c';
-        ctx.shadowBlur = 8;
-        ctx.strokeStyle = type === 'mirage' && p.lamp ? '#94c6ff' : '#ffce61';
-        ctx.lineWidth = Math.max(2, h * 0.08);
-        ctx.beginPath();
-        ctx.arc(-w * 0.22, 0, w * 0.23, 0, Math.PI * 2);
-        ctx.moveTo(0, 0);
-        ctx.lineTo(w * 0.65, 0);
-        ctx.lineTo(w * 0.65, h * 0.13);
-        ctx.moveTo(w * 0.4, 0);
-        ctx.lineTo(w * 0.4, h * 0.1);
-        ctx.stroke();
-      } else if (type === 'coin') {
-        drawCoin(ctx, h);
-      } else if (type === 'drawer') {
-        drawDrawer(ctx, h, o.got);
-      } else {
-        // Keep wide tendrils behind the foreground edges of corridors.
-        let left = Math.floor(sx),
-          right = left;
-        while (left > 0 && depth[left - 1] >= z * 0.97) left--;
-        while (right < W - 1 && depth[right + 1] >= z * 0.97) right++;
-        ctx.beginPath();
-        ctx.rect(left - sx, -cy, right - left + 1, H);
-        ctx.clip();
-        if (world.freeze) {
+        return;
+      }
+      ctx.clip();
+      ctx.translate(sx, cy);
+      ctx.save();
+      ctx.translate(0, unit * offset);
+      ctx.scale(h * 0.47, h * 0.076);
+      const g = ctx.createRadialGradient(0, 0, 0.1, 0, 0, 1);
+      g.addColorStop(0, '#060408cc');
+      g.addColorStop(1, '#07040a00');
+      ctx.fillStyle = g;
+      ctx.fillRect(-1, -1, 2, 2);
+      ctx.restore();
+      if (model) {
+        const outfit = person && Gear.skins.find((v) => v.id === o.bag?.skin);
+        const style = {
+          skin: o.bag?.skin,
+          color: outfit?.color || Hotel.colors[o.slot - 1],
+          trim: outfit?.trim,
+          reveal: !!o.reveal,
+          caught: o.caught,
+        };
+        const yaw = angle + Math.PI - (o.facing ?? o.angle ?? angle + Math.PI);
+        ctx.save();
+        if (world.freeze && kind) {
           ctx.shadowColor = '#9eddf9';
           ctx.shadowBlur = 6;
         }
-        drawShadow(ctx, kind, h);
-      }
+        if (o.caught) {
+          ctx.translate(0, h * 0.36);
+          ctx.rotate(-Math.PI / 2);
+          Creatures.draw(ctx, 0, h * 0.39, h * 0.78, model, 0, 0, true, style);
+        } else {
+          Creatures.draw(ctx, 0, h * 0.5, h, model, yaw, o.travel || 0, reduced || !o.travel, style);
+        }
+        ctx.restore();
+        if (person) {
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = o.caught || o.reveal ? '#ff8b7b' : '#e6f4f0';
+          ctx.shadowColor = '#000';
+          ctx.shadowBlur = 3;
+          ctx.font = 'bold ' + Math.max(11, Math.min(18, h * 0.13)) + 'px system-ui';
+          ctx.fillText(
+            o.caught ? 'СПАСТИ · ' + Hotel.label(o) : o.reveal ? 'ДВОЙНИК' : Hotel.label(o),
+            0,
+            o.caught ? h * 0.07 : -h * 0.54 - 10,
+            Math.min(W * 0.48, 190),
+          );
+        }
+      } else if (type === 'bag') Props.luggage(ctx, h, angle - 0.9, t);
+      else Props.pickup(ctx, type, h, t + x * 0.24, type === 'mirage' && p.lamp);
       ctx.restore();
     }
     const sprites = [
@@ -715,6 +892,17 @@ function HotelView(canvas) {
     sprites.sort((a, b) => Hotel.distance(p, b) - Hotel.distance(p, a)).forEach(sprite);
     ctx.fillStyle = lights[(dark ? 2 : 0) + (p.lamp ? 1 : 0)];
     ctx.fillRect(0, 0, W, H);
+    if (!reduced && !p.hidden && !dark) {
+      // Dust catches the lamp beam and drifts slowly through the shaft of light.
+      for (let i = 0; i < 42; i++) {
+        const a = i * 711.18 + time * 0.016 - angle;
+        const x = W * (0.5 + 0.64 * Math.sin(a)),
+          y = H * ((i * 0.179 + time * 0.022) % 1) + 0.08 * H * Math.cos(a * 4);
+        const light = 0.5 + 0.5 * Math.sin(i + time * 0.83);
+        ctx.fillStyle = 'rgba(255,218,156,' + light * (p.lamp ? 0.34 : 0.145) + ')';
+        ctx.fillRect(x, y, 1 + (i % 2), 1 + (i % 2));
+      }
+    }
     if (ripple || p.caught || p.hidden) {
       ctx.fillStyle = p.hidden ? '#090807fa' : p.caught ? '#270710b3' : '#7e42ad38';
       ctx.fillRect(0, 0, W, H);

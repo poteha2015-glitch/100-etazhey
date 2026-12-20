@@ -1,4 +1,4 @@
-import { CorridorRenderer } from './renderer.js';
+import { CorridorRenderer } from './renderer.js?v=33';
 import { AmbientAudio } from './audio.js';
 import { createState, getWorld, interact, restoreState, CLUES } from './story.js';
 
@@ -226,7 +226,7 @@ function updateEnemy(dt,sneaking) {
       if(cell==='.'&&d>farDistance&&route(player,{x:x+.5,y:y+.5}).length){far={x:x+.5,y:y+.5};farDistance=d;}
     }));
     if(!far) return;
-    enemy={...far,path:[],heard:0}; audio.cue('knock');
+    enemy={...far,path:[],heard:0,travel:0,facing:null}; audio.cue('knock');
   }
   const dist=Math.hypot(enemy.x-player.x,enemy.y-player.y);
   if(moving&&!sneaking&&dist<9) enemy.heard=3.5;
@@ -234,7 +234,7 @@ function updateEnemy(dt,sneaking) {
   if(enemyClock<=0){enemyClock=.8;enemy.path=enemy.heard>0?route(enemy,player):[];}
   if(enemy.heard>0&&enemy.path.length) {
     const next=enemy.path[0], dx=next.x-enemy.x,dy=next.y-enemy.y,len=Math.hypot(dx,dy),step=Math.min(len,.72*dt);
-    if(len>.001){enemy.x+=dx/len*step;enemy.y+=dy/len*step;}
+    if(len>.001){enemy.x+=dx/len*step;enemy.y+=dy/len*step;enemy.travel+=step;enemy.facing=Math.atan2(dy,dx);}
     if(len<.08)enemy.path.shift();
   }
   if(dist<.53&&lineOfSight(enemy,player)) {
@@ -279,7 +279,7 @@ function frame(time) {
     const phase=clock%17;
     flicker=phase>14&&phase<15?1-Math.sin((phase-14)*Math.PI)*.38:1;
   }
-  const objects=enemy&&state.scene==='hotel'&&mode!=='menu'?[...renderWorld.objects,{id:'listener',type:'entity',x:enemy.x,y:enemy.y,active:true}]:renderWorld.objects;
+  const objects=enemy&&state.scene==='hotel'&&mode!=='menu'?[...renderWorld.objects,{id:'listener',type:'entity',x:enemy.x,y:enemy.y,travel:enemy.travel,facing:enemy.facing,active:true}]:renderWorld.objects;
   renderer.render({map:renderWorld.map,player:renderPlayer,objects,theme:renderWorld.theme,time:clock,flicker,reducedMotion:settings.calm,moving:mode==='play'&&moving});
 }
 
