@@ -22,6 +22,50 @@
     quietStep = false;
   const me = () => peer?.id || 'solo';
   const remote = () => peer && !host;
+  let prank = null;
+  const relay = Pranks.createRelay();
+  const prankPanel = createPrankPanel(
+    () => world.players,
+    me,
+    (to, kind) => {
+      panel();
+      if (to === me()) playPrank(me(), kind);
+      else if (remote()) broadcast({ t: 'prank', round, to, kind });
+      else routePrank(me(), to, kind);
+    },
+  );
+  const prankMessages = {
+    ok: 'Пранк отправлен!',
+    wait: 'Слишком рано. Между пранками для друга нужно 10 секунд.',
+    off: 'У этого игрока пранки выключены.',
+    missing: 'Игрок уже вышел из комнаты.',
+  };
+  function playPrank(from, kind) {
+    if (!Pranks.valid(kind) || !Object.hasOwn(world.players, from)) return;
+    if (from !== me() && !$('#allowPranks').checked) return;
+    prank = { kind, from, at: performance.now() };
+    if (from !== me()) tell('#toast', 'Пранк · ' + Hotel.label(world.players[from]), Pranks.duration);
+  }
+  function routePrank(from, to, kind) {
+    if (!Pranks.valid(kind)) return;
+    const result = relay(world.players, from, to, kind, performance.now());
+    if (result === 'ok') {
+      if (to === me()) playPrank(from, kind);
+      else {
+        const recipient = links.find((c) => c.peer === to);
+        if (recipient) send(recipient, { t: 'prank', round, from, kind });
+      }
+    }
+    if (from === me()) tell('#toast', prankMessages[result]);
+    else {
+      const sender = links.find((c) => c.peer === from);
+      if (sender) send(sender, { t: 'prankResult', round, result });
+    }
+  }
+  $('#allowPranks').onchange = () => {
+    if (!$('#allowPranks').checked && prank?.from !== me()) prank = null;
+    if (host) world.players[me()].pranksOff = !$('#allowPranks').checked;
+  };
   const nickSlot = '100-etazhey-nickname-v1';
   let nick = '';
   try {
@@ -327,6 +371,9 @@
   function begin() {
     shop.close();
     leaders.close();
+    prankPanel.reset();
+    prank = null;
+    if (host) world.players[me()].pranksOff = !$('#allowPranks').checked;
     started = true;
     paused = false;
     angle = 0;
@@ -403,7 +450,9 @@
           return;
         }
         if (!started || !c.inventory || m.round !== round) return;
+        if (m.t === 'prank') routePrank(c.peer, m.to, m.kind);
         if (m.t === 'input') {
+          world.players[c.peer].pranksOff = !!m.pranksOff;
           inputs[c.peer] = {
             x: m.x,
             y: m.y,
@@ -420,6 +469,11 @@
           voiceSync();
         }
         if (m.t === 'world') receive(m);
+        if (started && m.round === round) {
+          if (m.t === 'prank') playPrank(m.from, m.kind);
+          if (m.t === 'prankResult' && Object.hasOwn(prankMessages, m.result))
+            tell('#toast', prankMessages[m.result]);
+        }
         if (m.t === 'events' && started && m.round === round) notify(m.events);
         if (m.t === 'full') lobbyStatus('Комната заполнена');
       }
@@ -539,13 +593,13 @@
   }
   function update(t, dt) {
     if (!started || paused) return;
-    const viewing = shop.active() || leaders.active();
+    const viewing = shop.active() || leaders.active() || !$('#options').hidden;
     if (!peer && viewing) return;
     const local = viewing ? { x: 0, y: 0, angle, pitch } : input(dt);
     const due = t - netTick >= 50;
     if (due) netTick = t;
     if (remote()) {
-      if (due) broadcast({ t: 'input', round, ...local });
+      if (due) broadcast({ t: 'input', round, ...local, pranksOff: !$('#allowPranks').checked });
       return;
     }
     for (const id in inputs) if (t - inputs[id].at > 500) delete inputs[id];
@@ -681,6 +735,8 @@
     if (!started) return;
     const open = $('#options').hidden;
     $('#options').hidden = !open;
+    if (open) $('#options').scrollTop = 0;
+    else prankPanel.reset();
     $('#panel').setAttribute('aria-expanded', String(open));
     paused = !peer && open;
     resetControls();
@@ -711,6 +767,7 @@
     quietStep = !quietStep;
   });
   window.addEventListener('keydown', (e) => {
+    if (prankPanel.active() || e.isComposing) return;
     if (leaders.active()) {
       if (e.code === 'KeyL' && !e.repeat) leaders.close();
       return;
@@ -724,6 +781,7 @@
       panel();
       return;
     }
+    if (e.target instanceof HTMLInputElement) return;
     if (e.code === 'KeyL' && !e.repeat) return openLeaders();
     if (e.code === 'KeyR') {
       pitch = 0;
@@ -787,6 +845,7 @@
   function endScreen(title, text, retry) {
     shop.close();
     leaders.close();
+    prankPanel.reset();
     started = false;
     paused = false;
     resetControls();
@@ -872,6 +931,7 @@
     $('#back').onclick = mainMenu;
   }
   function mainMenu() {
+    prankPanel.reset();
     started = false;
     paused = false;
     resetControls();
@@ -944,6 +1004,11 @@
       painted = t;
       hud();
       draw(world, me(), angle, pitch);
+      if (prank) {
+        const elapsed = t - prank.at;
+        if (elapsed >= Pranks.duration) prank = null;
+        else Pranks.draw(canvas, prank.kind, elapsed);
+      }
     }
     requestAnimationFrame(frame);
   }

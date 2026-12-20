@@ -292,6 +292,58 @@ kbd {
   width: 100%;
   margin: 3px 0;
 }
+#codeForm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 7px;
+  padding: 1px 0 11px;
+  margin-bottom: 7px;
+  border-bottom: 1px solid var(--rule);
+}
+#codeForm label,
+#codeStatus {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  color: var(--gold);
+}
+#codeForm label {
+  font-weight: 650;
+}
+#codeForm input {
+  min-width: 0;
+  padding: 8px;
+  font-size: 16px;
+  user-select: text;
+  background: #0c0a09;
+}
+#codeForm input:focus-visible {
+  outline: 1px solid var(--gold);
+}
+#codeForm button {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 14px;
+}
+#codeStatus:empty {
+  display: none;
+}
+#openPranks {
+  color: #ffc2a4;
+  border-color: #b56349;
+  background: linear-gradient(110deg, #391b1e, #241713);
+}
+.allow-pranks {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+}
+#allowPranks {
+  width: 18px;
+  min-height: 18px;
+  accent-color: var(--gold);
+}
 #voice small {
   display: block;
   color: #e2c89d;
@@ -593,7 +645,8 @@ kbd {
   font-size: 19px;
 }
 #closeShop,
-#closeLeaders {
+#closeLeaders,
+#closePranks {
   font: 26px/1 system-ui;
   padding: 0;
   width: 44px;
@@ -943,7 +996,7 @@ kbd {
   color: var(--gold);
   font-weight: 650;
 }
-#leaders:not([open]) {
+dialog.store:not([open]) {
   display: none;
 }
 #leaders {
@@ -954,7 +1007,7 @@ kbd {
   max-height: calc(100dvh - 24px);
   color: var(--cream);
 }
-#leaders::backdrop {
+dialog.store::backdrop {
   background: #080605d9;
   backdrop-filter: blur(6px);
 }
@@ -1106,5 +1159,111 @@ kbd {
   }
   .no-results svg {
     display: none;
+  }
+}
+
+#prankPanel {
+  padding: 0;
+  width: min(660px, calc(100vw - 18px));
+  height: fit-content;
+  max-height: calc(100dvh - 20px);
+  max-width: none;
+  color: var(--cream);
+  background: radial-gradient(ellipse at 32% -10%, #572323, transparent 58%), #171112;
+  border-color: #975b48;
+}
+.target {
+  margin: 0 20px 10px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  color: var(--gold);
+}
+#prankTarget {
+  min-width: 0;
+  flex: 1;
+  background: #160e10;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  padding: 9px;
+  color: var(--cream);
+  font-size: 16px;
+}
+#prankGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: max-content;
+  overflow: auto;
+  padding: 3px 20px;
+  gap: 8px;
+  scrollbar-color: #86513c transparent;
+}
+#prankGrid button {
+  background: radial-gradient(ellipse at 50% 30%, #3f2a28, #160f11 90%);
+  padding: 4px 2px 8px;
+  font-size: 13px;
+  border-radius: 6px;
+}
+#prankGrid button:hover,
+#prankGrid button:focus-visible {
+  border-color: #ffd294;
+  background: #4d2d27;
+}
+#prankGrid canvas {
+  display: block;
+  width: 100%;
+  object-fit: contain;
+  height: clamp(54px, 11vh, 90px);
+}
+#prankHint {
+  padding: 12px;
+  color: #dbbca1;
+  font-size: 13px;
+  text-align: center;
+}
+@media (max-width: 540px) {
+  #prankGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 3px 8px;
+    gap: 5px;
+  }
+  #prankGrid button {
+    font-size: 12px;
+  }
+  #prankGrid canvas {
+    height: clamp(46px, 9.5vh, 78px);
+  }
+  .target {
+    margin: 0 10px 8px;
+  }
+}
+@media (max-height: 500px) {
+  #prankPanel header {
+    padding: 4px 12px;
+  }
+  #prankHint {
+    padding: 7px;
+    font-size: 12px;
+  }
+  #prankGrid canvas {
+    height: 42px;
+  }
+  .target {
+    margin-bottom: 5px;
+  }
+  #options {
+    padding: 8px;
+    top: 56px;
+    max-height: calc(100% - 62px);
+  }
+  #options button {
+    min-height: 38px;
+    padding: 8px;
+  }
+  #codeForm {
+    padding: 0 0 6px;
+    gap: 3px;
+    margin-bottom: 3px;
   }
 }

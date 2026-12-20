@@ -470,3 +470,35 @@ test('records keep the highest completed floor per name and break ties with floo
     30,
   );
 });
+
+const Pranks = require('./pranks.js');
+
+test('the in-game code tolerates case and spaces but rejects room codes and unknown commands', async () => {
+  for (const code of ['пранк панель', ' ПРАНК-ПАНЕЛЬ ', 'Пранк   Панель', 'prank panel']) {
+    assert.equal(Pranks.matches(code), true);
+  }
+  for (const code of [null, 123456, '123456', '', 'не пранк панель'])
+    assert.equal(Pranks.matches(code), false);
+  assert.equal(await Pranks.checkPassword(''), false);
+  assert.equal(await Pranks.checkPassword('wrong'), false);
+  assert.equal(Object.keys(Pranks.effects).length, 12);
+});
+
+test('pranks cannot change game state, target missing players, ignore mute or flood one player', () => {
+  const { w, q } = setup(1, true);
+  H.join(w, 'three');
+  const route = Pranks.createRelay();
+  const before = JSON.stringify(w);
+  assert.equal(route(w.players, 'one', 'two', 'constructor', 0), 'missing');
+  assert.equal(route(w.players, 'one', 'four', 'eyes', 0), 'missing');
+  assert.equal(route(w.players, 'four', 'one', 'eyes', 0), 'missing');
+  assert.equal(route(w.players, 'one', 'two', 'eyes', 0), 'ok');
+  assert.equal(route(w.players, 'three', 'two', 'mask', 9999), 'wait');
+  assert.equal(route(w.players, 'two', 'two', 'smile', 100), 'ok');
+  assert.equal(route(w.players, 'three', 'two', 'mask', 10000), 'ok');
+  for (const id of Object.keys(Pranks.effects)) assert.equal(route(w.players, 'one', 'one', id, 10000), 'ok');
+  assert.equal(JSON.stringify(w), before);
+  q.pranksOff = true;
+  assert.equal(route(w.players, 'one', 'two', 'warning', 25000), 'off');
+  assert.equal(route(w.players, 'two', 'two', 'teeth', 25000), 'ok');
+});
