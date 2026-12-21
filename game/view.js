@@ -273,12 +273,15 @@ function illustrateRecords(bindControl) {
 }
 
 // A ray-cast corridor and procedurally painted surfaces. All materials are local.
-function HotelView(canvas) {
+function HotelView(canvas, still = false) {
   const ctx = canvas.getContext('2d', { alpha: false });
   const furniture = Props.room();
   let W, H, material, materialKey, planes, lights;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const palettes = {
+    [-1]: ['#638080', '#172d31', '#5a6c68', '#aff1cf'],
+    7: ['#b2a57a', '#4e372a', '#987654', '#ffd797'],
+    27: ['#7a8485', '#263538', '#6b7b7a', '#b3dcde'],
     13: ['#998566', '#3c261d', '#795e42', '#e7c084'],
     25: ['#9fa68c', '#214946', '#6c8c76', '#dce9b9'],
     41: ['#97798b', '#342336', '#5a3f50', '#f4beb2'],
@@ -530,6 +533,84 @@ function HotelView(canvas) {
     panel.lineTo(106, 137);
     panel.lineTo(150, 137);
     panel.stroke();
+    // The gilded frame shows the same broken house as the bedroom photograph.
+    const painting = surface(256),
+      crack = surface(256);
+    for (const art of [painting, crack]) art.drawImage(c.canvas, 0, 0);
+    const frame = painting.createLinearGradient(46, 45, 210, 168);
+    ['#42291d', '#d5a55b', '#fff7b2', '#755033', '#f2ca7d'].forEach((v, i) => frame.addColorStop(i / 4, v));
+    painting.shadowColor = '#080812';
+    painting.shadowBlur = 14;
+    painting.shadowOffsetY = 6;
+    painting.fillStyle = frame;
+    painting.fillRect(35, 42, 186, 128);
+    painting.shadowBlur = painting.shadowOffsetY = 0;
+    for (let i = 0; i < 5; i++) {
+      painting.strokeStyle = i % 2 ? '#e7d79d' : '#3e2a20';
+      painting.strokeRect(36 + i * 2, 43 + i * 2, 184 - i * 4, 126 - i * 4);
+    }
+    const sky = painting.createLinearGradient(0, 51, 0, 154);
+    sky.addColorStop(0, '#1c2936');
+    sky.addColorStop(0.7, '#c77343');
+    sky.addColorStop(1, '#291c29');
+    painting.fillStyle = sky;
+    painting.fillRect(46, 53, 164, 106);
+    painting.fillStyle = '#ffedbd';
+    painting.beginPath();
+    painting.arc(164, 87, 16, 0, 2 * Math.PI);
+    painting.fill();
+    painting.fillStyle = '#1f181a';
+    painting.fillRect(46, 136, 164, 23);
+    for (let i = 0; i < 44; i++) {
+      const x = 48 + rand() * 159;
+      if (Math.abs(x - 127) > 30) painting.fillRect(x, 137, 2, -rand() * 55);
+    }
+    painting.fillRect(107, 103, 42, 39);
+    painting.beginPath();
+    painting.moveTo(98, 105);
+    painting.lineTo(128, 80);
+    painting.lineTo(158, 105);
+    painting.fill();
+    painting.fillStyle = '#ffca6c';
+    painting.fillRect(125, 115, 7, 20);
+    painting.strokeStyle = '#ffebb3';
+    painting.lineWidth = 3;
+    painting.beginPath();
+    painting.moveTo(98, 105);
+    painting.lineTo(128, 80);
+    painting.lineTo(158, 105);
+    painting.moveTo(107, 99);
+    painting.lineTo(107, 138);
+    painting.lineTo(149, 138);
+    painting.stroke();
+    for (let i = 0; i < 10; i++) {
+      crack.beginPath();
+      crack.moveTo(128, 122);
+      const a = i * 0.63;
+      for (let j = 1; j <= 6; j++)
+        crack.lineTo(
+          128 + Math.cos(a) * j * 17 + rand() * 15 - 8,
+          122 + Math.sin(a) * j * 14 + rand() * 15 - 8,
+        );
+      crack.strokeStyle = '#e2b87f80';
+      crack.lineWidth = 5;
+      crack.stroke();
+      crack.strokeStyle = '#190f0c';
+      crack.lineWidth = 3;
+      crack.stroke();
+    }
+    crack.strokeStyle = '#ffebb3';
+    crack.lineWidth = 3.5;
+    crack.shadowBlur = 6;
+    crack.shadowColor = '#432910';
+    crack.beginPath();
+    crack.moveTo(103, 125);
+    crack.lineTo(128, 105);
+    crack.lineTo(153, 125);
+    crack.moveTo(110, 120);
+    crack.lineTo(110, 149);
+    crack.lineTo(146, 149);
+    crack.stroke();
     const sign = surface(256);
     sign.drawImage(c.canvas, 0, 0);
     sign.fillStyle = wood;
@@ -541,7 +622,7 @@ function HotelView(canvas) {
     sign.textAlign = 'center';
     sign.fillText(
       { 13: ['XIII', 'XII', 'XIV'][loop], 25: '2 «Б»', 41: '41', 99: 'XCIX' }[floor] ||
-        String(floor).padStart(3, '0'),
+        (floor === -1 ? '−1' : String(floor).padStart(3, '0')),
       128,
       110,
     );
@@ -587,6 +668,8 @@ function HotelView(canvas) {
     return {
       wall: c.canvas,
       panel: panel.canvas,
+      painting: painting.canvas,
+      crack: crack.canvas,
       sign: sign.canvas,
       lamp: lamp.canvas,
       eye: watchingWall(c.canvas, rand),
@@ -594,7 +677,8 @@ function HotelView(canvas) {
     };
   }
   function resize() {
-    const { clientWidth: w, clientHeight: h } = canvas;
+    const w = still ? canvas.width : canvas.clientWidth,
+      h = still ? canvas.height : canvas.clientHeight;
     const scale = Math.min(1, 780 / Math.max(w, h));
     W = canvas.width = 2 * Math.ceil((w * scale) / 2);
     H = canvas.height = 2 * Math.ceil((h * scale) / 2);
@@ -625,7 +709,7 @@ function HotelView(canvas) {
       }
   }
   resize();
-  window.addEventListener('resize', resize);
+  if (!still) window.addEventListener('resize', resize);
   // Sample floor and ceiling at half resolution, projecting each row onto the map.
   const planeCanvas = document.createElement('canvas'),
     pc = planeCanvas.getContext('2d');
@@ -637,7 +721,7 @@ function HotelView(canvas) {
       planeCanvas.height = height;
     }
     const data = planes.data;
-    const school = floor === 25,
+    const school = floor === 25 || floor === -1,
       red = floor === 99,
       purple = floor === 41;
     for (let y = 0; y < height; y++) {
@@ -702,7 +786,7 @@ function HotelView(canvas) {
   }
   function draw(world, id, angle, pitch = 0) {
     const p = world.players[id],
-      floor = world.floor;
+      floor = world.below ? -1 : world.floor;
     if (!p || !W || !H) return;
     const key = floor + '-' + world.loop;
     if (materialKey !== key) {
@@ -756,9 +840,9 @@ function HotelView(canvas) {
       const tx = (side === 0 ? rx > 0 : ry < 0) ? strip : 255 - strip;
       let tex = material.wall;
       const index = mx + my * 17 + side * 7;
-      const marked = my === 3 && side === 1 && sy < 0 && world.panels.some((o) => Math.floor(o.x) === mx);
+      const marked = my === 3 && side === 1 && sy < 0 && world.panels.find((o) => Math.floor(o.x) === mx);
       const watch = (my === 3 && mx === 2 && side === 1) || (index + floor) % 8 === 0;
-      if (marked) tex = material.panel;
+      if (marked) tex = material[marked.cover] || material.panel;
       else if (watch) {
         const along = side === 0 ? (p.y - my - 0.5) * sx : -(p.x - mx - 0.5) * sy;
         const distance = side === 0 ? Math.abs(p.x - mx - 0.5) - 0.5 : Math.abs(p.y - my - 0.5) - 0.5;
@@ -775,7 +859,7 @@ function HotelView(canvas) {
       ctx.fillStyle = 'rgba(6,6,13,' + shade + ')';
       ctx.fillRect(x, top, 2, h);
     }
-    const cam = { world, p, ca, sa, focal, depth, horizon, ctx, W, H, reduced };
+    const cam = { world, p, ca, sa, focal, depth, horizon, ctx, W, H, reduced, still };
     function sprite(o) {
       const { x, y, type, kind } = o;
       if (Props.furniture.has(type)) return furniture(cam, o);
@@ -839,6 +923,7 @@ function HotelView(canvas) {
           atlas: kind === 5 ? firstShadow : shadows,
           clock: o.hover,
           rush: o.rush,
+          deposit: still && o.deposit,
         };
         const yaw = angle + Math.PI - (o.facing ?? o.angle ?? angle + Math.PI);
         ctx.save();
@@ -864,7 +949,7 @@ function HotelView(canvas) {
           );
         }
         ctx.restore();
-        if (person) {
+        if (person && !still) {
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillStyle = o.caught || o.reveal ? '#ff8b7b' : '#e6f4f0';
@@ -889,7 +974,11 @@ function HotelView(canvas) {
       ...Hotel.activeKeys(world).map((o) => ({ ...o, type: 'key' })),
       ...world.batteries.filter((o) => !o.got).map((o) => ({ ...o, type: 'battery' })),
       ...world.closets.map((o) => ({ ...o, type: 'closet' })),
-      ...world.props,
+      ...world.props.map((o) =>
+        o.type === 'drawer'
+          ? { ...o, got: world.story[o.memory] || (o.memory === 'photo' && world.story.empty) }
+          : o,
+      ),
       ...Object.values(world.players)
         .filter((o) => o !== p && !o.hidden)
         .map((o) => ({ ...o, type: 'person' })),
@@ -899,10 +988,17 @@ function HotelView(canvas) {
         return { ...o, slot: o.copy, nick: copy?.nick, bag: copy?.bag, type: 'person' };
       }),
     ];
+    if (floor === 1) {
+      const slide = world.open ? (reduced ? 1 : Math.min(1, (time - world.openedAt) * 1.6)) : 0;
+      sprites.push({ type: 'wardrobe', x: 5.5 + slide * slide * (3 - 2 * slide), y: 4.21 });
+    }
     if (floor !== 13 || Hotel.count(world) === 3) sprites.push({ ...world.door, type: 'door' });
     if (world.anomaly?.kind === 'mirage')
       for (const o of world.anomaly.keys) if (!o.got) sprites.push({ ...o, type: 'mirage' });
-    sprites.sort((a, b) => Hotel.distance(p, b) - Hotel.distance(p, a)).forEach(sprite);
+    sprites
+      .filter((o) => o.y >= world.hotelHeight === !!world.below)
+      .sort((a, b) => Hotel.distance(p, b) - Hotel.distance(p, a))
+      .forEach(sprite);
     ctx.fillStyle = lights[(dark ? 2 : 0) + (p.lamp ? 1 : 0)];
     ctx.fillRect(0, 0, W, H);
     if (!reduced && !p.hidden && !dark) {
@@ -920,7 +1016,7 @@ function HotelView(canvas) {
       ctx.fillStyle = p.hidden ? '#090807fa' : p.caught ? '#270710b3' : '#7e42ad38';
       ctx.fillRect(0, 0, W, H);
     }
-    if (!p.hidden && !p.caught) {
+    if (!still && !p.hidden && !p.caught) {
       ctx.strokeStyle = '#fff9';
       ctx.lineWidth = 1.5;
       ctx.beginPath();

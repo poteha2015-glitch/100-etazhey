@@ -111,7 +111,7 @@ function HotelMusic(slider, label) {
     null,
   ];
   function bar(t, floor, unsettled) {
-    const root = floor === 99 ? 49 : floor === 66 ? 51.91 : 55;
+    const root = floor === -1 ? 41.2 : floor === 99 ? 49 : floor === 66 ? 51.91 : 55;
     if (beat % 8 === 0) {
       const bass = root * 2 ** ([0, -1, -5, -1][beat / 8] / 12);
       note(t, bass, 0.15, 1.35, 9, bass * 0.987, true);
@@ -144,10 +144,11 @@ function HotelMusic(slider, label) {
     const distance = Math.min(
       ...world.monsters.filter((m) => m.reveal <= 2).map((m) => Hotel.distance(m, p)),
     );
-    const danger = !world.freeze && !p.hidden && !p.caught && distance < 5;
+    const danger = !world.below && !world.freeze && !p.hidden && !p.caught && distance < 5;
     if (next < t + 0.1) {
       next = Math.max(next, t + 0.02);
-      bar(next, world.floor, world.anomaly || danger);
+      bar(next, world.below ? -1 : world.floor, world.anomaly || danger);
+      if (world.below) note(next, beat % 2 ? 933 : 667, 0.046, 0.004, 0.094, 160, true);
       next += danger ? 0.52 : 0.74;
     }
     if (danger && heartbeat < t + 0.1) {
@@ -170,5 +171,12 @@ function HotelMusic(slider, label) {
     note(t, 294, 0.079, 0.04, 0.62, 466, true);
     note(t + 0.23, 392, 0.067, 0.035, 0.73, 622, true);
   }
-  return { prepare, start, update, warn };
+  function shut() {
+    if (!context || !level || context.state !== 'running') return;
+    const t = context.currentTime + 0.05;
+    note(t, 277, 0.046, 0.09, 0.43, 166, true);
+    note(t + 0.39, 123, 0.135, 0.007, 0.32, 48, true);
+    note(t + 0.47, 812, 0.047, 0.003, 0.16, 280);
+  }
+  return { prepare, start, update, warn, shut };
 }

@@ -94,8 +94,11 @@ const Creatures = (() => {
       oval(delta(ankle, 0, 0, 3), [4.8, 4, 8.5], ebony);
       tube([radius(delta(ankle, 0, -1, 0), 4.6), radius(delta(ankle, 0, 4, 0), 4.4)], hide);
       const arm = delta(shoulder, s * 12, -1, -f.z * 0.21);
-      const elbow = delta(arm, s * 5, -13, -5 - f.z * 0.29);
-      const hand = delta(elbow, s * 2, -12, 9 - f.z * 0.19);
+      // In the photograph the guest reaches over the open drawer.
+      const reaching = style.deposit && s === -1;
+      const elbow = reaching ? delta(arm, s * 4, -13, 7) : delta(arm, s * 5, -13, -5 - f.z * 0.29);
+      const hand = reaching ? delta(elbow, -s * 4, -3, 15) : delta(elbow, s * 2, -12, 9 - f.z * 0.19);
+      if (reaching) oval(delta(hand, 0, -6, 1), [3.3, 3.3, 1.3], [251, 193, 78, 0.9]);
       tube(
         [radius(delta(arm, -s * 4, 1, 0), 2), radius(arm, 5.6), radius(elbow, 4.3), radius(hand, 3.8)],
         cloth,

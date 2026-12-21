@@ -756,3 +756,143 @@ test('all five Shadows share the simulation clock and hold their pose during a f
     for (const m of shadows) assert.ok(m.hover > 0.1);
   }
 });
+
+test('the run seed reproduces a hotel, with every room and exit connected before finding secrets', () => {
+  const layouts = new Set();
+  for (const seed of [0, 1, 712, 3891, 1000001, 0xffffffff]) {
+    const first = H.create(1, false, seed);
+    const copy = H.create(1, true, seed);
+    layouts.add(first.grid.join(''));
+    for (const property of ['grid', 'props', 'keys', 'loot', 'closets', 'door'])
+      assert.deepEqual(copy[property], first[property]);
+    for (const floor of [1, 2, 26, 54, 80, 100]) {
+      const w = H.create(floor, false, seed);
+      H.join(w, 'one');
+      const p = w.players.one;
+      for (let x = 2; x < 16; x += 4)
+        for (let y = 5; y < 19; y += 4)
+          assert.ok(H.route(w, p, { x, y }).length, 'isolated room on ' + floor);
+      for (const point of [...w.keys, w.door, ...w.loot, ...w.closets, ...w.panels])
+        assert.ok(H.route(w, p, point).length);
+      for (const drawer of w.loot.filter((o) => o.drawer)) {
+        Object.assign(p, { x: drawer.x, y: drawer.y });
+        assert.equal(H.actionTarget(w, p).type, 'drawer');
+      }
+    }
+  }
+  assert.equal(layouts.size, 6);
+  assert.deepEqual(H.create(7, false, 1).grid, H.create(7, false, 2).grid);
+});
+
+function useMemory(w, memory, id = 'one') {
+  const p = w.players[id],
+    target = w.props.find((o) => o.memory === memory);
+  assert.ok(target, memory);
+  assert.ok(H.distance(p, target) < 1.42 || H.route(w, p, target).length, 'missing path to ' + memory);
+  Object.assign(p, { x: target.x, y: target.y });
+  assert.equal(H.actionTarget(w, p)?.memory, memory);
+  H.act(w, p, 'use');
+}
+test('the wardrobe leads to a separate workshop and restores the upstairs run for all players', () => {
+  const { w, p, q } = setup(1, true);
+  assert.equal(w.panels[0].cover, 'wardrobe');
+  assert.equal(H.route(w, p, w.landing).length, 0);
+  w.keys[1].got = true;
+  w.loot[0].got = true;
+  Object.assign(p, w.panels[0], { lamp: true, angle: -Math.PI / 2 });
+  H.act(w, p, 'use');
+  q.caught = true;
+  useMemory(w, 'down');
+  assert.equal(w.below, false);
+  q.caught = false;
+  useMemory(w, 'down');
+  assert.ok(w.below && p.y >= w.hotelHeight && q.y >= w.hotelHeight);
+  const saved = H.checkpoint(w);
+  assert.equal(saved.below, true);
+  assert.equal(saved.keys[1], true);
+  H.join(w, 'late');
+  assert.ok(w.players.late.y >= w.hotelHeight);
+  assert.equal(H.route(w, q, w.spawn).length, 0);
+  const old = w.monsters.map((m) => [m.x, m.y]);
+  H.tick(w, {}, 1);
+  assert.deepEqual(
+    w.monsters.map((m) => [m.x, m.y]),
+    old,
+  );
+  useMemory(w, 'clock0');
+  useMemory(w, 'clock1', 'two');
+  assert.ok(!w.story.brass);
+  useMemory(w, 'clock2', 'two');
+  assert.ok(w.story.brass && earned(w, 'basement'));
+  useMemory(w, 'up');
+  assert.ok(Object.values(w.players).every((member) => member.y < w.hotelHeight));
+  assert.ok(!w.below && w.open && w.loot[0].got && w.keys[1].got);
+  assert.ok(H.route(w, p, w.door).length);
+});
+test('a saved workshop restores the entrance and collectibles and accepts a legacy save', () => {
+  const w = H.create(1, false, 712, { brass: true });
+  H.restoreSearch(w, { floor: 1, open: true, below: true, keys: [true, false, true], got: [false, true] });
+  H.join(w, 'one');
+  assert.ok(w.players.one.y >= w.hotelHeight && w.loot[1].got);
+  assert.equal(H.count(w), 2);
+  useMemory(w, 'up');
+  assert.ok(w.story.brass && H.route(w, w.players.one, w.door).length);
+  const old = H.create(25);
+  H.restoreSearch(old, { floor: 25, got: [true, false, true] });
+  assert.ok(old.loot[0].got && old.loot[2].got && !old.open && !old.below);
+});
+test('a marked painting and a broken wall each open the same shortcut', () => {
+  for (const [index, cover] of ['painting', 'crack'].entries()) {
+    const { w, p } = setup(3);
+    const panel = w.panels[index];
+    assert.equal(panel.cover, cover);
+    Object.assign(p, panel, { lamp: true, angle: -Math.PI / 2 });
+    H.act(w, p, 'use');
+    assert.ok(w.open && H.route(w, p, w.batteries[0]).length);
+  }
+});
+test('07:12 carries the actual payer and appearance through the mirror and returns only one coin', () => {
+  const { w, p, q } = setup(13, true);
+  useMemory(w, 'deposit', 'two');
+  assert.ok(!w.story.deposit);
+  q.bag.coins = 4;
+  q.bag.skin = 'porter';
+  useMemory(w, 'deposit', 'two');
+  assert.equal(q.bag.coins, 3);
+  assert.equal(w.story.skin, 'porter');
+  H.act(w, q, 'use');
+  assert.equal(q.bag.coins, 3);
+  const next = H.create(41, true, w.seed, JSON.parse(JSON.stringify(w.story)));
+  H.join(next, 'one', p.bag);
+  H.join(next, 'two', q.bag);
+  useMemory(next, 'photo');
+  assert.ok(earned(next, 'photo'));
+  assert.equal(next.slamAt, next.time);
+  assert.equal(q.bag.coins, 4);
+  assert.equal(p.bag.coins, 0);
+  H.act(next, next.players.one, 'use');
+  assert.equal(q.bag.coins, 4);
+  assert.equal(next.events.filter((e) => e.entry === 'photo').length, 1);
+});
+test('the earlier apartments mirror 41 and the film and brass key unlock separate clues', () => {
+  const { w } = setup(7);
+  useMemory(w, 'box');
+  assert.ok(!w.story.box);
+  w.story.brass = true;
+  useMemory(w, 'box');
+  const next = H.create(27, false, w.seed, w.story);
+  H.join(next, 'one');
+  useMemory(next, 'film');
+  const mirror = H.create(41, false, w.seed, next.story);
+  H.join(mirror, 'one');
+  assert.deepEqual(
+    w.grid.slice(3).map((row) => [...row].reverse().join('')),
+    mirror.grid.slice(3),
+  );
+  useMemory(mirror, 'print');
+  assert.ok(mirror.story.box && mirror.story.print);
+  useMemory(mirror, 'photo');
+  assert.ok(mirror.story.empty && !mirror.story.photo);
+  assert.equal(mirror.players.one.bag.coins, 0);
+  assert.equal(mirror.slamAt, undefined);
+});

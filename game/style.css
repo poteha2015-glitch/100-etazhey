@@ -1317,3 +1317,234 @@ dialog.store::backdrop {
   min-width: 40px;
   text-align: right;
 }
+
+/* The loose sheets and instant prints of the guest's notebook. */
+#journal {
+  width: min(820px, calc(100vw - 20px));
+  height: min(730px, calc(100dvh - 26px));
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  color: var(--cream);
+}
+#bookCount {
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+#closeBook {
+  padding: 0;
+  width: 44px;
+  font: 26px/1 system-ui;
+  background: transparent;
+}
+#bookBody {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  padding: 14px;
+  gap: 14px;
+}
+#bookIndex {
+  position: relative;
+  flex: 0 0 29%;
+  overflow: auto;
+  scrollbar-width: thin;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overscroll-behavior: contain;
+}
+.leaf {
+  flex: none;
+  text-align: left;
+  font: 17px Georgia;
+  padding: 9px 13px;
+  border-color: transparent;
+  background: none;
+}
+.leafNo {
+  display: block;
+  font: 12px system-ui;
+  color: var(--gold);
+  margin-bottom: 4px;
+  letter-spacing: 0.075em;
+  text-transform: uppercase;
+}
+.leaf[aria-pressed='true']:enabled {
+  background: linear-gradient(90deg, #75522f75, #75522f2b);
+  border-left: 3px solid var(--gold);
+  border-radius: 0 5px 5px 0;
+}
+.leaf:disabled {
+  opacity: 0.68;
+}
+#paper {
+  flex: 1;
+  overflow: auto;
+  min-width: 0;
+  border-radius: 3px 8px 8px 3px;
+  padding: clamp(16px, 3vw, 34px);
+  color: #322215;
+  background:
+    linear-gradient(90deg, #7c442154, transparent 4%, transparent 98%, #9f76404d),
+    radial-gradient(ellipse at 70% 22%, #fff5d5, transparent 85%),
+    repeating-linear-gradient(22deg, #e1cca0 0px, #e6d1ac 2px, #e3cdab 3px);
+  box-shadow:
+    inset 0 0 18px #8e632951,
+    0 4px 12px #08050199;
+  font:
+    clamp(17px, 2.1vw, 20px) / 1.44 Georgia,
+    serif;
+  overscroll-behavior: contain;
+  scrollbar-color: #936447 #dac599;
+}
+.dateLine {
+  font: 600 13px monospace;
+  color: #81442a;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+#paper h3 {
+  font: normal clamp(25px, 3.8vw, 36px) / 1.1 Georgia;
+  margin: 9px 0 17px;
+}
+#paper p {
+  margin: 12px 0;
+}
+#paper blockquote {
+  padding: 12px 0;
+  border-top: 1px solid #6a3e2755;
+  margin: 14px 0 0;
+  color: #712e1d;
+  font-style: italic;
+}
+#paper .sketch {
+  color: #6f3625;
+  width: 144px;
+  margin: 30px auto;
+  transform: rotate(-6deg);
+}
+.instant {
+  width: min(94%, 336px);
+  margin: 23px auto;
+  padding: 10px 10px 6px;
+  background: #fff9e6;
+  box-shadow: 1px 5px 10px #38201866;
+  transform: rotate(-2deg);
+  text-align: center;
+  font: italic 16px Georgia;
+  position: relative;
+}
+.instant::after {
+  content: '';
+  position: absolute;
+  left: 33%;
+  width: 34%;
+  top: -9px;
+  height: 22px;
+  background: #ddc99cb0;
+  transform: rotate(5deg);
+}
+.instant canvas {
+  display: block;
+  width: 100%;
+  margin-bottom: 6px;
+}
+.keepsake,
+.specimen {
+  display: block;
+  width: min(100%, 300px);
+  margin: 18px auto;
+  filter: drop-shadow(3px 6px 6px #46210867);
+}
+#pocket {
+  padding: 8px 18px 12px;
+  color: #f2d394;
+  font-size: 14px;
+  line-height: 1.35;
+  border-top: 1px solid var(--rule);
+}
+@media (max-width: 600px) {
+  #bookBody {
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px;
+  }
+  #bookIndex {
+    flex: 0 0 auto;
+    flex-direction: row;
+    max-width: 100%;
+    padding-bottom: 4px;
+  }
+  .leaf {
+    font-size: 16px;
+    padding: 6px 10px;
+  }
+  .leafNo {
+    margin-bottom: 3px;
+  }
+  #pocket {
+    padding: 7px 12px;
+  }
+}
+@media (max-height: 500px) {
+  #bookBody {
+    padding: 7px;
+    gap: 7px;
+  }
+  #journal header {
+    padding: 2px 12px;
+  }
+  #paper {
+    padding: 12px 18px;
+  }
+  #pocket {
+    padding: 5px 12px;
+  }
+  #paper .sketch,
+  .keepsake,
+  .specimen {
+    width: 34%;
+    float: right;
+    margin: 4px 0 5px 12px;
+  }
+  .instant {
+    float: right;
+    width: 44%;
+    margin: 4px 4px 9px 12px;
+    font-size: 14px;
+  }
+}
+
+.instant .turnPrint,
+.instant .turnPrint:hover,
+.instant .turnPrint:focus-visible {
+  padding: 0;
+  border: none;
+  width: 100%;
+  background: transparent;
+  color: #392515;
+  font: italic 16px Georgia;
+}
+.turnPrint .caption {
+  display: block;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 4px 0;
+}
+.backPrint {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1.7;
+  margin-bottom: 6px;
+  padding: 10px;
+  background: repeating-linear-gradient(#eddfc5 0 23px, #d2bfa3 23px 24px);
+  color: #64331d;
+  font: italic 19px/1.26 Georgia;
+}
+@media (max-height: 500px) {
+  .backPrint {
+    font-size: 16px;
+    padding: 5px;
+  }
+}

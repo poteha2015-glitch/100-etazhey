@@ -191,17 +191,127 @@ const Props = (() => {
       knob(195, 226, 5);
       for (const y of [45, 205, 365]) rect(plate, 0, y, 6, 29);
     });
-    paint('closet', 128, 410, ({ wood, inset, rect, knob, plate }) => {
-      wood();
-      inset(9, 12, 110, 220);
-      inset(9, 248, 110, 144);
-      for (let y = 42; y <= 207; y += 14) {
-        rect('#110d0b', 25, y, 78, 10);
-        rect('#976043', 25, y, 78, 2);
-      }
-      rect(plate, 55, 221, 18, 49);
-      knob(64, 239, 10);
+    function emblem(c, x, y, scale) {
+      c.save();
+      c.translate(x, y);
+      c.scale(scale, scale);
+      c.strokeStyle = '#fff4bd';
+      c.shadowColor = '#e69040';
+      c.shadowBlur = 7;
+      c.lineWidth = 3;
+      c.beginPath();
+      c.moveTo(-20, -2);
+      c.lineTo(0, -19);
+      c.lineTo(20, -2);
+      c.moveTo(-15, -6);
+      c.lineTo(-15, 15);
+      c.lineTo(15, 15);
+      c.stroke();
+      c.restore();
+    }
+    for (const [type, label] of [
+      ['stairs', '−1'],
+      ['up', '1'],
+      ['entry', '41'],
+    ]) {
+      paint(type, 220, 440, ({ c, wood, inset, rect, knob, plate }) => {
+        wood();
+        rect(type === 'entry' ? '#39242a66' : '#082428a6', 0, 0, 220, 440);
+        inset(10, 12, 200, 415);
+        rect(plate, 40, 52, 140, 95);
+        rect('#122025', 44, 56, 132, 87);
+        c.shadowBlur = 12;
+        c.shadowColor = '#7ee1d2';
+        c.fillStyle = '#befff1';
+        c.font = 'bold 59px Georgia';
+        c.fillText(label, 110, 101);
+        c.shadowBlur = 0;
+        for (let i = 0; i < 5; i++)
+          rect(plate, 69 + i * 16, 190 + (type === 'stairs' ? i : 4 - i) * 12, 16, 6);
+        for (let i = 0; i < 7; i++) rect('#0c0a08', 48, 302 + 11 * i, 124, 7);
+        knob(185, 245, 13);
+      });
+    }
+    for (let index = 0; index < 3; index++)
+      paint('clock' + index, 230, 490, ({ c, wood, inset, rect, knob, plate, gradient }) => {
+        wood();
+        inset(9, 8, 212, 470);
+        rect('#130f10', 35, 218, 160, 225);
+        for (let j = 0; j < 3; j++) rect(plate, 70 + j * 38, 225, 4, 125 - j * 10);
+
+        knob(115, 115, 99);
+        c.fillStyle = gradient(0, 40, 0, 210, '#a68660', '#ffedbf', '#987754');
+        c.beginPath();
+        c.arc(115, 115, 86, 0, tau);
+        c.fill();
+        c.save();
+        c.translate(115, 115);
+        for (let i = 0; i < 60; i++) {
+          rect('#493121', -1, -83, i % 5 ? 2 : 4, i % 5 ? 7 : 15);
+          c.rotate(tau / 60);
+        }
+        c.rotate(((7 + (10 + index) / 60) * tau) / 12);
+        rect('#25191b', -4, -46, 8, 54);
+        c.restore();
+        c.save();
+        c.translate(115, 115);
+        c.rotate(((10 + index) * tau) / 60);
+        rect('#241515', -2, -63, 4, 76);
+        c.restore();
+        knob(115, 115, 7);
+        c.fillStyle = '#241819';
+        c.font = 'bold 30px monospace';
+        c.fillText('07:1' + index, 115, 153);
+      });
+    paint('plumb', 128, 186, ({ c, rect, knob, plate }) => {
+      rect(plate, 57, 0, 14, 140);
+      knob(64, 130, 54);
+      knob(64, 130, 36);
     });
+    paint('fob', 128, 186, ({ c, rect, knob, plate }) => {
+      knob(64, 40, 37);
+      c.fillStyle = '#211813';
+      c.beginPath();
+      c.arc(64, 40, 22, 0, tau);
+      c.fill();
+      rect(plate, 54, 70, 20, 110);
+      rect(plate, 65, 136, 35, 13);
+      rect(plate, 66, 164, 43, 13);
+    });
+    paint('memory', 256, 86, ({ c, wood, inset, rect, plate }) => {
+      wood();
+      inset(2, 3, 252, 80);
+      rect(plate, 48, 9, 160, 68);
+      rect('#2c1e19', 52, 13, 152, 60);
+      c.fillStyle = '#ffdc8c';
+      c.font = 'bold 37px monospace';
+      c.fillText(floor === 7 ? 'VII' : '07:12', 128, 46);
+    });
+    paint('folder', 148, 104, ({ c, rect }) => {
+      rect('#e9d4a0', 0, 0, 148, 104);
+      rect('#4c312a', 8, 7, 132, 72);
+      rect('#251821', 9, 48, 130, 30);
+      for (let i = 0; i < 4; i++) rect('#d89258', 21 + i * 30, 26, 10, 26);
+      c.fillStyle = '#43160d';
+      c.font = 'bold 18px monospace';
+      c.fillText('07:12', 73, 92);
+    });
+    for (const id of ['closet', 'marked'])
+      paint(id, 128, 410, ({ c, wood, inset, rect, knob, plate }) => {
+        wood();
+        inset(9, 12, 110, 220);
+        inset(9, 248, 110, 144);
+        for (let y = 42; y <= 207; y += 14) {
+          rect('#110d0b', 25, y, 78, 10);
+          rect('#976043', 25, y, 78, 2);
+        }
+        rect(plate, 55, 221, 18, 49);
+        knob(64, 239, 10);
+        if (id === 'marked') {
+          rect('#221813', 17, 79, 94, 96);
+          emblem(c, 64, 126, 1.9);
+        }
+      });
     for (const id of ['drawer', 'empty'])
       paint(id, 256, 86, ({ wood, inset, knob, rect, plate }) => {
         wood();
@@ -218,7 +328,7 @@ const Props = (() => {
       wood();
       inset(2, 2, 236, 64);
     });
-    for (const id of ['clock', 'board', 'tv'])
+    for (const id of ['clock', 'board', 'tv', 'negative', 'revealed'])
       paint(id, 320, id === 'clock' ? 124 : 210, ({ c, wood, rect, w, h, gradient }) => {
         wood();
         rect('#050609', 9, 9, w - 18, h - 18);
@@ -237,6 +347,23 @@ const Props = (() => {
         if (id !== 'clock') {
           c.font = '22px Georgia';
           c.fillText(id === 'tv' ? 'СНОВА ДОМА' : 'КТО ОСТАЛСЯ?', 160, 129);
+        }
+        if (id === 'negative' || id === 'revealed') {
+          rect('#163635', 13, 14, 294, 181);
+          if (id === 'revealed') {
+            for (let x of [105, 210]) {
+              c.fillStyle = '#090f12';
+              c.beginPath();
+              c.ellipse(x, 100, 45, 68, 0, 0, tau);
+              c.fill();
+              for (let s of [-1, 1]) rect(x === 105 ? '#eb8054' : '#ddebd2', x + s * 17 - 4, 85, 10, 6);
+            }
+          } else {
+            for (let i = 0; i < 14; i++) rect('#bfead64a', 16, 19 + i * 12, 285, 1 + (i % 4));
+            c.fillStyle = '#d5fff3';
+            c.font = 'bold 34px monospace';
+            c.fillText(floor === 27 ? 'ПЛЁНКА' : 'НЕТ ПЛЁНКИ', 160, 98);
+          }
         }
         if (id === 'tv') for (let j = 14; j < h - 14; j += 4) rect('#bbb2', 14, j, w - 28, 1);
       });
@@ -279,7 +406,19 @@ const Props = (() => {
     mesh.finish(ctx, 0, h * 0.5, h);
   }
 
-  const furniture = new Set(['door', 'closet', 'drawer', 'board', 'clock', 'tv', 'desk']);
+  const furniture = new Set([
+    'door',
+    'entry',
+    'stairs',
+    'pendulum',
+    'wardrobe',
+    'closet',
+    'drawer',
+    'board',
+    'clock',
+    'tv',
+    'desk',
+  ]);
   function room() {
     let lastWorld, atlas, loop;
     const tweens = new Map();
@@ -303,7 +442,10 @@ const Props = (() => {
         ay = y - Math.floor(y) - 0.5;
       let nx = -1,
         ny = 0;
-      if (Math.abs(ax) > 0.1) nx = -Math.sign(ax);
+      if (type === 'wardrobe') {
+        nx = 0;
+        ny = 1;
+      } else if (Math.abs(ax) > 0.1) nx = -Math.sign(ax);
       else if (Math.abs(ay) > 0.1) {
         nx = 0;
         ny = -Math.sign(ay);
@@ -427,7 +569,7 @@ const Props = (() => {
           tweens.set(key, item);
         }
         if (!active) return 0;
-        const t = reduced ? 1 : Math.min(1, Math.max(0, (world.time - item.at) * 1.8));
+        const t = reduced || cam.still ? 1 : Math.min(1, Math.max(0, (world.time - item.at) * 1.8));
         return 1 - (1 - t) ** 3;
       }
       // Clip lids and cast shadows to the opening visible around the nearest wall.
@@ -455,8 +597,18 @@ const Props = (() => {
         ctx.fillRect(-1, -1, 2, 2);
         ctx.restore();
       }
-      if (type === 'door') {
-        const open = openness(Hotel.count(world) === 3);
+      if (['door', 'entry', 'stairs'].includes(type)) {
+        const open =
+          type === 'entry'
+            ? world.story.photo
+              ? reduced || world.slamAt == null
+                ? 0
+                : Math.max(0, 1 - (world.time - world.slamAt) * 1.8)
+              : 0.96
+            : type === 'stairs'
+              ? 0
+              : openness(Hotel.count(world) === 3);
+        const leaf = o.memory === 'up' ? 'up' : type;
         box(0, -0.085, 0.89, 0.16, 0, 1.58, 'frame');
         if (open) face(point(-0.38, 0), point(0.38, 0), 0, 1.49, 'beyond');
         const turn = 0.9 * open,
@@ -466,15 +618,29 @@ const Props = (() => {
           edge = point(-0.378 + dx, 0.015 + dz);
         const edgeBack = point(-0.378 + dx + 0.046 * Math.sin(turn), 0.015 + dz - 0.046 * Math.cos(turn));
         face(edge, edgeBack, 0, 1.49, 'grain');
-        face(hinge, edge, 0, 1.49, 'door');
-        face(edge, hinge, 0, 1.49, 'door');
-      } else if (type === 'closet') {
+        face(hinge, edge, 0, 1.49, leaf);
+        face(edge, hinge, 0, 1.49, leaf);
+      } else if (type === 'pendulum') {
+        box(0, 0, 0.64, 0.28, 0, 1.4, o.memory);
+        const frozen = o.memory === 'clock2';
+        const s = frozen ? 0 : 0.086 * Math.sin(t * 4.25 + x);
+        if (!frozen || !world.story.brass)
+          face(
+            point(-0.163 + s, 0.145),
+            point(0.163 + s, 0.145),
+            0.13 + s * s * 1.1,
+            0.54,
+            frozen ? 'fob' : 'plumb',
+          );
+        box(0, 0, 0.72, 0.34, 1.4, 0.075, 'grain');
+        box(0, 0, 0.68, 0.35, 0, 0.09, 'grain');
+      } else if (type === 'closet' || type === 'wardrobe') {
         box(0, -0.04, 0.78, 0.32, 0, 1.42, 'frame');
         const gap = 0.023 + 0.023 * Math.sin(t * 1.35 + x);
         for (const s of [-1, 1]) {
           const a = point(0.34 * s, 0.125),
             b = point(0.014 * s, 0.13 + gap);
-          face(s < 0 ? a : b, s < 0 ? b : a, 0.05, 1.27, 'closet');
+          face(s < 0 ? a : b, s < 0 ? b : a, 0.05, 1.27, type === 'wardrobe' && s < 0 ? 'marked' : 'closet');
         }
         box(0, -0.008, 0.82, 0.39, 1.39, 0.06, 'grain');
       } else if (type === 'drawer') {
@@ -490,18 +656,31 @@ const Props = (() => {
           0.05 + 0.242 * open,
           0.316,
           0.18,
-          o.got ? 'empty' : 'drawer',
+          o.got ? 'empty' : o.memory ? 'memory' : 'drawer',
           '#180d09',
           true,
         );
         box(0, 0, 0.69, 0.46, 0.52, 0.057, 'desk', '#95633d');
+        if (o.memory && !o.got) {
+          box(0, 0, 0.26, 0.1, 0.58, 0.18, 'folder', '#bd9d68', true);
+        }
       } else if (type === 'desk') {
         for (const u of [-0.32, 0.32])
           for (const v of [-0.16, 0.16]) box(u, v, 0.045, 0.045, 0, 0.44, 'grain');
         box(0, 0, 0.82, 0.45, 0.44, 0.125, 'desk', '#8e5831', true);
       } else if (type === 'tv') {
         box(0, 0, 0.64, 0.41, 0, 0.32, 'desk');
-        box(0, 0, 0.86, 0.37, 0.32 + 0.005 * Math.sin(t * 6), 0.58, 'tv', '#302429', true);
+        box(
+          0,
+          0,
+          0.86,
+          0.37,
+          0.32 + 0.005 * Math.sin(t * 6),
+          0.58,
+          o.memory && !world.story[o.memory] ? 'negative' : o.memory === 'print' ? 'revealed' : 'tv',
+          '#302429',
+          true,
+        );
       } else if (type === 'board') box(0, 0, 1.33, 0.092, 0.52, 0.83, 'board', '#583820', true);
       else box(0, 0, 0.59, 0.117, 0.92, 0.238, 'clock', '#322526', true);
       ctx.restore();

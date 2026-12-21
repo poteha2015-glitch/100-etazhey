@@ -102,7 +102,7 @@
     },
   });
   function storeProgress() {
-    if (started && !peer) search = { floor: world.floor, got: world.loot.map((o) => o.got) };
+    if (started && !peer) search = Hotel.checkpoint(world);
     const value = JSON.stringify({ bag, search });
     if (previousSave === value) return;
     previousSave = value;
@@ -144,9 +144,13 @@
   function notify(events) {
     for (const e of events) {
       if (e.to && world.players[me()]?.slot !== e.to) continue;
+      if (e.entry) {
+        journal.record(e.entry, world.story.skin, world.story.slot);
+        if (!peer && !shop.active() && !leaders.active()) openJournal(e.entry);
+      }
       if (e.text) {
         if (shop.active()) shop.receipt(e.text);
-        else tell('#toast', e.text);
+        else tell('#toast', e.text + (peer && e.entry ? ' · Дневник' : ''), e.entry ? 4600 : 2800);
       }
       if (e.award && Object.hasOwn(Hotel.achievements, e.award) && !earned.has(e.award)) {
         earned.add(e.award);
@@ -325,6 +329,11 @@
       anomaly,
       loop,
       time,
+      seed: world.seed,
+      below: world.below,
+      story: world.story,
+      openedAt: world.openedAt,
+      slamAt: world.slamAt,
       panelRow: grid[3],
       searched: world.loot.map((o) => o.got),
       freeze: world.freeze,
@@ -349,9 +358,14 @@
     }
     const fresh = !started || round !== m.round;
     if (fresh) {
-      world = Hotel.create(m.floor, true);
+      world = Hotel.create(m.floor, true, m.seed);
       round = m.round;
     }
+    const changedLevel = world.below !== !!m.below;
+    world.below = !!m.below;
+    world.openedAt = m.openedAt;
+    world.slamAt = m.slamAt;
+    world.story = m.story || {};
     world.grid[3] = m.panelRow;
     world.loot.forEach((o, i) => (o.got = !!m.searched[i]));
     world.freeze = m.freeze;
@@ -369,6 +383,10 @@
     ])
       world[key] = m[key];
     if (fresh) begin();
+    else {
+      if (changedLevel) faceLanding();
+      rememberStory();
+    }
     storeProgress();
     if (world.phase === 'next' || world.phase === 'won') leaders.save(world);
     if (world.players[me()].caught) shop.close();
@@ -379,7 +397,18 @@
     touches.clear();
     quietStep = false;
   }
+  function rememberStory() {
+    for (const entry of journal.ids)
+      if (world.story[entry]) journal.record(entry, world.story.skin, world.story.slot);
+  }
+  function faceLanding() {
+    const p = world.players[me()];
+    angle = p.angle;
+    pitch = p.pitch;
+    resetControls();
+  }
   function begin() {
+    journal.close();
     shop.close();
     leaders.close();
     prankPanel.reset();
@@ -388,8 +417,8 @@
     started = true;
     score.start();
     paused = false;
-    angle = 0;
-    pitch = 0;
+    faceLanding();
+    rememberStory();
     retryAt = 0;
     resetControls();
     cover.hidden = true;
@@ -398,18 +427,29 @@
     $('#panel').setAttribute('aria-expanded', 'false');
     $('#exit').hidden = !!peer;
     voiceUI();
-    tell('#toast', Hotel.special[world.floor]?.[1] || 'Найди три ключа и дверь с номером этажа.', 3500);
+    tell(
+      '#toast',
+      world.below
+        ? 'Найди часы, застывшие в 07:12.'
+        : world.floor === 1 && !world.open
+          ? 'Найди 3 ключа. Слева в коридоре посвети на шкаф с домиком.'
+          : Hotel.special[world.floor]?.[1] || 'Найди три ключа и дверь с номером этажа.',
+      4800,
+    );
     shop.refresh(true);
     hud();
   }
   function startFloor(floor, freshRun = false) {
     round++;
     const retryLoot = peer && world?.phase === 'retry' && world.floor === floor ? world.loot : null;
-    world = Hotel.create(floor, !!peer);
+    const resume = !freshRun && !peer && search?.floor === floor ? search : null;
+    // A new game discards the old route. Retries reuse it, including in a room.
+    const carry = peer || (started && world?.phase === 'next');
+    const run = freshRun ? null : carry ? world : resume;
+    world = Hotel.create(floor, !!peer, Number.isInteger(run?.seed) ? run.seed : undefined, run?.story);
+    if (resume) Hotel.restoreSearch(world, resume);
     if (retryLoot) world.loot = retryLoot;
     inputs = Object.create(null);
-    if (!peer && !freshRun && floor === search?.floor)
-      world.loot.forEach((o, i) => (o.got = search.got[i] === true));
     Hotel.join(world, me(), bag, nick);
     for (const c of links) if (c.open) Hotel.join(world, c.peer, c.inventory ?? null, c.nick);
     begin();
@@ -474,7 +514,7 @@
             at: performance.now(),
           };
         }
-        if (m.t === 'act') Hotel.act(world, world.players[c.peer], m.button);
+        if (m.t === 'act') perform(world.players[c.peer], m.button);
       } else {
         if (m.t === 'voiceRoster' && Array.isArray(m.ids)) {
           voiceRoster = m.ids.filter((id) => typeof id === 'string').slice(0, 4);
@@ -571,11 +611,20 @@
     voiceMuted.clear();
     host = false;
   }
+  function perform(p, button) {
+    const wasBelow = world.below;
+    Hotel.act(world, p, button);
+    if (wasBelow !== world.below) {
+      inputs = Object.create(null);
+      faceLanding();
+      if (host) broadcast(snapshot());
+    }
+  }
   function action(button) {
-    if (!started || paused) return;
+    if (!started || paused || journal.active()) return;
     if (remote()) broadcast({ t: 'act', button, round });
     else {
-      Hotel.act(world, world.players[me()], button);
+      perform(world.players[me()], button);
       storeProgress();
     }
   }
@@ -605,7 +654,7 @@
   }
   function update(t, dt) {
     if (!started || paused) return;
-    const viewing = shop.active() || leaders.active() || !$('#options').hidden;
+    const viewing = journal.active() || shop.active() || leaders.active() || !$('#options').hidden;
     if (!peer && viewing) return;
     const local = viewing ? { x: 0, y: 0, angle, pitch } : input(dt);
     const due = t - netTick >= 50;
@@ -662,7 +711,7 @@
     const p = world.players[me()];
     const n = world.floor;
     const effects = [
-      ['Защита', p.shield],
+      ['Защита', world.below ? 0 : p.shield],
       ['Тишина', p.silence],
       ['Скорость', p.speed],
       ['Время замерло', world.freeze],
@@ -674,17 +723,37 @@
         .map(([v, t]) => v + ' ' + Math.ceil(t) + ' с')
         .join(' · '),
     );
-    set('#route', p.compass && !p.caught ? guide(p) : '');
+    set('#route', !world.below && p.compass && !p.caught ? guide(p) : '');
     function set(selector, text) {
       const node = $(selector);
       if (node.textContent !== text) node.textContent = text;
     }
     leaders.refresh();
     set('#myNick', p.nick || '');
-    set('#floor', 'ЭТАЖ ' + String(n).padStart(3, '0'));
+    set('#floor', world.below ? 'ЭТАЖ −1' : 'ЭТАЖ ' + String(n).padStart(3, '0'));
     const title = Hotel.special[n]?.[0] || Hotel.name(world.monsters[0].kind);
-    set('#theme', title + (n === 13 ? ' · круг ' + (world.loop + 1) : '') + (peer ? ' · Ты №' + p.slot : ''));
-    set('#keys', 'Ключи ' + Hotel.count(world) + '/3');
+    set(
+      '#theme',
+      world.below
+        ? 'Часовая мастерская'
+        : title + (n === 13 ? ' · круг ' + (world.loop + 1) : '') + (peer ? ' · Ты №' + p.slot : ''),
+    );
+    if (!world.below && !p.hidden && !p.caught)
+      for (const m of world.monsters) {
+        const a = Math.atan2(m.y - p.y, m.x - p.x) - angle;
+        if (
+          (m.kind !== Hotel.twinKind || m.reveal) &&
+          Math.cos(a) > 0.9 &&
+          Hotel.distance(m, p) < 5 &&
+          Hotel.linesClear(world, p, m) &&
+          journal.record('shadow' + m.kind)
+        )
+          tell('#award', 'Дневник · ' + Hotel.name(m.kind));
+      }
+    set(
+      '#keys',
+      world.below ? (world.story.brass ? 'Ключ VII' : '07:12') : 'Ключи ' + Hotel.count(world) + '/3',
+    );
     set('#charge', Math.ceil(p.charge) + '%');
     $('#lamp').setAttribute('aria-pressed', String(p.lamp));
     $('#shift').setAttribute('aria-pressed', String(p.sneak));
@@ -712,7 +781,12 @@
         }[phase] || '',
       );
     }
-    set('#anomaly', world.anomaly ? 'Аномалия · ' + Hotel.anomalies[world.anomaly.kind] : '');
+    if (world.slamAt != null && world.time - world.slamAt < 1.5 && !world.heardSlam && !journal.active()) {
+      world.heardSlam = true;
+      score.shut();
+      tell('#toast', 'За спиной тихо закрылась дверь.');
+    }
+    set('#anomaly', !world.below && world.anomaly ? 'Аномалия · ' + Hotel.anomalies[world.anomaly.kind] : '');
     const waiting = Object.values(world.players)
       .filter((v) => v.caught)
       .sort((a, b) => Hotel.distance(a, p) - Hotel.distance(b, p))[0];
@@ -752,15 +826,19 @@
         ? target.label + (target.type === 'mark' ? '' : touchScreen.matches ? ' · Действие' : ' · E')
         : p.caught
           ? ''
-          : world.time < 7
-            ? touchScreen.matches
-              ? 'Слева ходи · справа смотри в любую сторону'
-              : 'WASD · обзор мышью или ← ↑ ↓ → · R выровнять · F фонарь'
-            : !p.lamp && n === 66
+          : world.below
+            ? world.story.brass
+              ? 'Выход у лестницы с табличкой «1»'
+              : 'Найди часы 07:12 · Выход у лестницы'
+            : world.time < 7
               ? touchScreen.matches
-                ? 'Нажми на значок фонаря'
-                : 'Включи фонарь · F'
-              : '',
+                ? 'Слева ходи · справа смотри в любую сторону'
+                : 'WASD · обзор мышью или ← ↑ ↓ → · R выровнять · F фонарь'
+              : !p.lamp && n === 66
+                ? touchScreen.matches
+                  ? 'Нажми на значок фонаря'
+                  : 'Включи фонарь · F'
+                : '',
     );
   }
   function panel() {
@@ -777,6 +855,7 @@
   $('#resume').onclick = panel;
   $('#exit').onclick = mainMenu;
   $('#showLeaders').onclick = openLeaders;
+  $('#showJournal').onclick = () => openJournal();
   $('#centerLook').onclick = () => {
     pitch = 0;
     panel();
@@ -800,6 +879,10 @@
   });
   window.addEventListener('keydown', (e) => {
     if (prankPanel.active() || e.isComposing) return;
+    if (journal.active()) {
+      if (!e.repeat && (e.code === 'KeyJ' || e.code === 'KeyE')) journal.close();
+      return;
+    }
     if (leaders.active()) {
       if (e.code === 'KeyL' && !e.repeat) leaders.close();
       return;
@@ -808,6 +891,13 @@
       if (!e.repeat && ['Escape', 'KeyB'].includes(e.code)) shop.close();
       return;
     }
+    if (
+      e.code === 'KeyJ' &&
+      !e.repeat &&
+      !(e.target instanceof HTMLInputElement) &&
+      (started || $('#journalMenu'))
+    )
+      return openJournal();
     if (!started) return;
     if (e.code === 'Escape' && !e.repeat) {
       panel();
@@ -844,7 +934,15 @@
   game.addEventListener(
     'wheel',
     (e) => {
-      if (!started || paused || shop.active() || leaders.active() || !$('#options').hidden || !e.deltaY)
+      if (
+        !started ||
+        paused ||
+        journal.active() ||
+        shop.active() ||
+        leaders.active() ||
+        !$('#options').hidden ||
+        !e.deltaY
+      )
         return;
       e.preventDefault();
       shop.scroll(e.deltaY);
@@ -875,6 +973,7 @@
   for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
     canvas.addEventListener(event, (e) => touches.delete(e.pointerId));
   function endScreen(title, text, retry) {
+    journal.close();
     shop.close();
     leaders.close();
     prankPanel.reset();
@@ -914,7 +1013,7 @@
         : '<input id="roomcode" aria-label="Код комнаты" inputmode="numeric" maxlength="6" placeholder="000000"><button class="primary" id="join">Подключиться</button>') +
       '<div id="netstatus" aria-live="polite"></div><button class="primary" id="netstart" hidden>Играть вместе</button><button id="back">Назад</button></div>';
     $('#back').onclick = mainMenu;
-    $('#netstart').onclick = () => startFloor(1);
+    $('#netstart').onclick = () => startFloor(1, true);
     if (create) connectRoom(true);
     else $('#join').onclick = () => connectRoom(false);
   }
@@ -926,6 +1025,11 @@
     'Источник повторений. Собери три ключа.',
     'Копирует ник, номер и скин друга. В одиночку встречается на 41-м и 99-м этажах. Направь на него луч фонаря, чтобы остановить.',
   ];
+  const journal = createJournal(lore);
+  function openJournal(entry) {
+    resetControls();
+    journal.open(entry, started ? world.story : search?.story, !!peer);
+  }
   function records(badges) {
     const entries = badges
       ? Object.entries(Hotel.achievements).sort(
@@ -968,6 +1072,7 @@
   }
   function mainMenu() {
     prankPanel.reset();
+    journal.close();
     started = false;
     paused = false;
     resetControls();
@@ -989,7 +1094,8 @@
   <button class="half" id="leadersMenu">Таблица лидеров</button>
   <button class="half" id="best">Бестиарий</button>
   <button class="half" id="badges">Достижения</button>
-  <a class="story-link" href="./demo/">Сюжетная демоверсия</a>
+  <button id="journalMenu" class="half">Дневник · 07:12</button>
+  <a class="story-link half" href="./demo/">Сюжетная демоверсия</a>
  </div>
  <p class="instructions">Один или в комнате до 4 игроков<br>Свети фонарём на знаки домика, чтобы найти тайник.</p>`;
     const field = $('#nickname');
@@ -1006,7 +1112,8 @@
     $('#leadersMenu').onclick = openLeaders;
     const checkpoint = savedFloor();
     $('#continueGame').hidden = !checkpoint;
-    $('#continueGame').textContent = 'Продолжить · этаж ' + checkpoint;
+    $('#continueGame').textContent =
+      'Продолжить · этаж ' + (checkpoint === 1 && search?.below ? '−1' : checkpoint);
     $('#shopMenu').onclick = () => shop.open();
     shop.refresh(true);
     async function solo(n, freshRun = false) {
@@ -1021,11 +1128,12 @@
       solo(1, true);
     };
     $('#continueGame').onclick = () => solo(checkpoint);
+    $('#journalMenu').onclick = () => openJournal();
     $('#best').onclick = () => records(false);
     $('#badges').onclick = () => records(true);
     $('#createMenu').onclick = () => roomMenu(true);
     $('#joinMenu').onclick = () => roomMenu(false);
-    const bg = Hotel.create(1);
+    const bg = Hotel.create(1, false, 712);
     Hotel.join(bg, 'solo');
     bg.players.solo.y = 5.5;
     draw(bg, 'solo', -0.04);
@@ -1037,7 +1145,9 @@
     last = t;
     update(t, dt);
     score.update(
-      started && !paused && !shop.active() && !leaders.active() && $('#options').hidden ? world : null,
+      started && !paused && !journal.active() && !shop.active() && !leaders.active() && $('#options').hidden
+        ? world
+        : null,
       me(),
     );
     if (started && t - painted >= 30) {
