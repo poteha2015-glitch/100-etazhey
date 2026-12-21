@@ -268,16 +268,6 @@ const Props = (() => {
       knob(64, 130, 54);
       knob(64, 130, 36);
     });
-    paint('fob', 128, 186, ({ c, rect, knob, plate }) => {
-      knob(64, 40, 37);
-      c.fillStyle = '#211813';
-      c.beginPath();
-      c.arc(64, 40, 22, 0, tau);
-      c.fill();
-      rect(plate, 54, 70, 20, 110);
-      rect(plate, 65, 136, 35, 13);
-      rect(plate, 66, 164, 43, 13);
-    });
     paint('memory', 256, 86, ({ c, wood, inset, rect, plate }) => {
       wood();
       inset(2, 3, 252, 80);
@@ -419,6 +409,20 @@ const Props = (() => {
     'tv',
     'desk',
   ]);
+  // Rasterize the existing meshes just once for small, stationary finds.
+  const tokens = new Map();
+  function token(item, lit = false) {
+    const key = lit ? 'blue' : item;
+    if (!tokens.has(key)) {
+      const c = document.createElement('canvas');
+      c.width = c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.translate(128, 128);
+      pickup(ctx, item, 128, 0, lit);
+      tokens.set(key, c);
+    }
+    return tokens.get(key);
+  }
   function room() {
     let lastWorld, atlas, loop;
     const tweens = new Map();
@@ -442,7 +446,10 @@ const Props = (() => {
         ay = y - Math.floor(y) - 0.5;
       let nx = -1,
         ny = 0;
-      if (type === 'wardrobe') {
+      if (o.item) {
+        nx = o.dx;
+        ny = o.dy;
+      } else if (type === 'wardrobe') {
         nx = 0;
         ny = 1;
       } else if (Math.abs(ax) > 0.1) nx = -Math.sign(ax);
@@ -561,6 +568,102 @@ const Props = (() => {
           if (shade > 0.1) lid([a, b, c, d], bottom + height, 'rgba(6,5,10,' + shade + ')');
         } else if (bottom > 0.825) lid([a, b, c, d], bottom, '#1c100c');
       }
+      // The visible object lies on a surface in the room. Keep its long axis
+      // parallel to the drawer, including when viewed from the side.
+      function contents(v, height) {
+        if (o.got || !o.item || o.item === 'empty') return;
+        const center = point(0, v);
+        if (center[1] < 0.14 || center[1] > 10) return;
+        const u = focal / center[1],
+          px = screen(center),
+          py = sy(height, center[1]);
+        if (px < -0.4 * u || px > W + 0.4 * u || py > H + 0.3 * u || py < -0.3 * u) return;
+        ctx.save();
+        ctx.translate(px, py);
+        const flat = Math.min(1, Math.max(0.4, (0.825 - height) / center[1]));
+        ctx.scale(1, flat);
+        ctx.rotate(Math.atan2(-right, -forward));
+        ctx.fillStyle = '#160c0a99';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 0.205 * u, 0.076 * u, 0, 0, tau);
+        ctx.fill();
+        const kind = o.item;
+        const size = kind === 'coin' ? 0.142 : kind === 'battery' ? 0.304 : 0.358;
+        const pic = token(kind, kind === 'mirage' && p.lamp);
+        const paint = (x, y, r) => {
+          ctx.save();
+          ctx.translate(x * u, y * u);
+          ctx.rotate(r);
+          ctx.drawImage(pic, -size * u, -size * u, size * u * 2, size * u * 2);
+          ctx.restore();
+        };
+        if (kind === 'coin') {
+          paint(-0.1, -0.04, 0.1);
+          paint(0.09, -0.02, -0.25);
+          paint(0, 0.026, 0);
+          if (o.value === 6) {
+            paint(-0.085, 0.024, 0.1);
+            paint(0.115, 0.034, 0.3);
+            paint(0.029, -0.047, 0.07);
+          }
+        } else paint(0, 0, kind === 'battery' ? 1.25 : 0.21);
+        ctx.restore();
+      }
+      function sparkle(v, h, help) {
+        const q = point(0, v);
+        if (q[1] < 0.26 || q[1] > (help ? 10 : 4.7)) return;
+        const pulse = reduced ? 1 : 0.5 + 0.5 * Math.sin(3 * t + x + y);
+        const r = Math.min(28, Math.max(3, (focal * (help ? 0.07 : 0.026)) / q[1])) * (0.8 + 0.4 * pulse);
+        ctx.save();
+        ctx.translate(screen(q), sy(h, q[1]));
+        if (help) {
+          const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 3.1);
+          glow.addColorStop(0, '#ffecadae');
+          glow.addColorStop(0.32, '#d58e4677');
+          glow.addColorStop(1, '#e0822f00');
+          ctx.fillStyle = glow;
+          ctx.fillRect(-r * 3.1, -r * 3.1, r * 6.2, r * 6.2);
+        }
+        ctx.globalAlpha = 0.44 + 0.56 * pulse;
+        ctx.fillStyle = '#fff7ce';
+        ctx.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const a = (tau * i) / 8,
+            rad = i % 2 ? r * 0.17 : r;
+          ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad * 1.35);
+        }
+        ctx.fill();
+        ctx.restore();
+      }
+      function cabinet(amount) {
+        const travel = 0.356 * amount;
+        for (const u of [-0.282, 0.282])
+          for (const v of [-0.148, 0.148]) box(u, v, 0.058, 0.07, 0, 0.095, 'grain');
+        box(0, -0.013, 0.65, 0.412, 0.08, 0.51, 'grain', '#372016');
+        box(0, 0.204, 0.583, 0.04, 0.109, 0.195, 'empty');
+        if (amount) {
+          const depth = 0.198 + travel / 2;
+          box(0, depth, 0.535, travel, 0.37, 0.075, 'grain', '#251316');
+          lid(
+            [
+              point(-0.247, 0.201),
+              point(0.247, 0.201),
+              point(0.247, 0.198 + travel),
+              point(-0.247, 0.198 + travel),
+            ],
+            0.446,
+            '#451d26',
+          );
+          for (const u of [-0.267, 0.267]) box(u, depth, 0.025, travel, 0.37, 0.11, 'grain', '#c48b51');
+          if (amount > 0.62) contents(depth, 0.466);
+        }
+        box(0, 0.208 + travel, 0.584, 0.043, 0.329, 0.163, 'empty', '#a97948', true);
+        box(0, 0, 0.717, 0.472, 0.567, 0.058, 'desk', '#93603b');
+        if (!o.got) {
+          const help = Hotel.glows(world, p, o);
+          if (!amount || help) sparkle(0.232 + travel, 0.438, help);
+        }
+      }
       function openness(active) {
         const key = type + x + ',' + y;
         let item = tweens.get(key);
@@ -622,18 +725,16 @@ const Props = (() => {
         face(edge, hinge, 0, 1.49, leaf);
       } else if (type === 'pendulum') {
         box(0, 0, 0.64, 0.28, 0, 1.4, o.memory);
-        const frozen = o.memory === 'clock2';
-        const s = frozen ? 0 : 0.086 * Math.sin(t * 4.25 + x);
-        if (!frozen || !world.story.brass)
-          face(
-            point(-0.163 + s, 0.145),
-            point(0.163 + s, 0.145),
-            0.13 + s * s * 1.1,
-            0.54,
-            frozen ? 'fob' : 'plumb',
-          );
         box(0, 0, 0.72, 0.34, 1.4, 0.075, 'grain');
-        box(0, 0, 0.68, 0.35, 0, 0.09, 'grain');
+        if (o.memory === 'clock2') {
+          // The stopped clock stands on a searchable nightstand.
+          o = { ...o, item: 'key', got: !!world.story.brass };
+          cabinet(openness(!!world.story.clockDrawer || o.got));
+        } else {
+          const s = 0.086 * Math.sin(t * 4.25 + x);
+          face(point(-0.163 + s, 0.145), point(0.163 + s, 0.145), 0.13 + s * s * 1.1, 0.54, 'plumb');
+          box(0, 0, 0.68, 0.35, 0, 0.09, 'grain');
+        }
       } else if (type === 'closet' || type === 'wardrobe') {
         box(0, -0.04, 0.78, 0.32, 0, 1.42, 'frame');
         const gap = 0.023 + 0.023 * Math.sin(t * 1.35 + x);
@@ -643,6 +744,14 @@ const Props = (() => {
           face(s < 0 ? a : b, s < 0 ? b : a, 0.05, 1.27, type === 'wardrobe' && s < 0 ? 'marked' : 'closet');
         }
         box(0, -0.008, 0.82, 0.39, 1.39, 0.06, 'grain');
+      } else if (type === 'drawer' && o.item) {
+        const fraction =
+          o.opened == null
+            ? 0
+            : reduced || cam.still
+              ? 1
+              : Math.min(1, Math.max(0, (world.time - o.opened) * 2.65));
+        cabinet(1 - (1 - fraction) ** 3);
       } else if (type === 'drawer') {
         const open = openness(o.got);
         for (const u of [-0.26, 0.26])
@@ -668,6 +777,10 @@ const Props = (() => {
         for (const u of [-0.32, 0.32])
           for (const v of [-0.16, 0.16]) box(u, v, 0.045, 0.045, 0, 0.44, 'grain');
         box(0, 0, 0.82, 0.45, 0.44, 0.125, 'desk', '#8e5831', true);
+        if (o.item && !o.got) {
+          contents(0, 0.59);
+          sparkle(0.04, 0.63, false);
+        }
       } else if (type === 'tv') {
         box(0, 0, 0.64, 0.41, 0, 0.32, 'desk');
         box(
@@ -819,5 +932,5 @@ const Props = (() => {
     }
     c.restore();
   }
-  return { room, furniture, pickup, luggage, display };
+  return { room, furniture, pickup, luggage, display, token };
 })();

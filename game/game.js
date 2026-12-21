@@ -144,6 +144,7 @@
   function notify(events) {
     for (const e of events) {
       if (e.to && world.players[me()]?.slot !== e.to) continue;
+      if (e.sound) score.search(e.sound);
       if (e.entry) {
         journal.record(e.entry, world.story.skin, world.story.slot);
         if (!peer && !shop.active() && !leaders.active()) openJournal(e.entry);
@@ -335,7 +336,9 @@
       openedAt: world.openedAt,
       slamAt: world.slamAt,
       panelRow: grid[3],
-      searched: world.loot.map((o) => o.got),
+      searched: world.loot.map((o) => [o.got, o.opened]),
+      empty: world.empty,
+      lastKeyTime: world.lastKeyTime,
       freeze: world.freeze,
       monsters: monsters.map(({ x, y, kind, copy, reveal, travel, facing, rush, hover }) => ({
         x,
@@ -367,7 +370,11 @@
     world.slamAt = m.slamAt;
     world.story = m.story || {};
     world.grid[3] = m.panelRow;
-    world.loot.forEach((o, i) => (o.got = !!m.searched[i]));
+    world.loot.forEach((o, i) => {
+      [o.got, o.opened] = m.searched[i];
+    });
+    world.empty = m.empty;
+    world.lastKeyTime = m.lastKeyTime;
     world.freeze = m.freeze;
     bag = Gear.restore(m.players[me()].bag);
     for (const key of [
@@ -432,8 +439,8 @@
       world.below
         ? 'Найди часы, застывшие в 07:12.'
         : world.floor === 1 && !world.open
-          ? 'Найди 3 ключа. Слева в коридоре посвети на шкаф с домиком.'
-          : Hotel.special[world.floor]?.[1] || 'Найди три ключа и дверь с номером этажа.',
+          ? 'Три ключа в тумбочках. Выдвини ящик, затем забери находку.'
+          : Hotel.special[world.floor]?.[1] || 'Обыщи тумбочки. Найди три ключа и дверь.',
       4800,
     );
     shop.refresh(true);
@@ -441,14 +448,15 @@
   }
   function startFloor(floor, freshRun = false) {
     round++;
-    const retryLoot = peer && world?.phase === 'retry' && world.floor === floor ? world.loot : null;
+    const retrySearch =
+      peer && world?.phase === 'retry' && world.floor === floor ? Hotel.checkpoint(world) : null;
     const resume = !freshRun && !peer && search?.floor === floor ? search : null;
     // A new game discards the old route. Retries reuse it, including in a room.
     const carry = peer || (started && world?.phase === 'next');
     const run = freshRun ? null : carry ? world : resume;
     world = Hotel.create(floor, !!peer, Number.isInteger(run?.seed) ? run.seed : undefined, run?.story);
     if (resume) Hotel.restoreSearch(world, resume);
-    if (retryLoot) world.loot = retryLoot;
+    if (retrySearch) Hotel.restoreSearch(world, retrySearch);
     inputs = Object.create(null);
     Hotel.join(world, me(), bag, nick);
     for (const c of links) if (c.open) Hotel.join(world, c.peer, c.inventory ?? null, c.nick);
@@ -667,7 +675,7 @@
     inputs[me()] = local;
     Hotel.tick(world, inputs, dt);
     if (world.players[me()].caught) shop.close();
-    if (world.events.length) storeProgress();
+    if (world.events.length || world.phase === 'lost') storeProgress();
     if (world.events.length) {
       const events = world.events.splice(0);
       notify(events);
@@ -704,7 +712,7 @@
         ? 'Выход'
         : world.floor === 13 && !Hotel.activeKeys(world).length
           ? 'Новый круг'
-          : 'Ключ';
+          : 'Тумбочка с ключом';
     return label + ' · ' + dir + ' · ' + Math.ceil(p.compass) + ' с';
   }
   function hud() {
@@ -820,8 +828,25 @@
       $('#condition').innerHTML = condition;
     }
     const target = Hotel.actionTarget(world, p);
+    const icon = $('#findIcon');
+    const item =
+      target?.type === 'take'
+        ? target.spot.item
+        : target?.memory === 'clock2' && world.story.clockDrawer
+          ? 'key'
+          : '';
+    const art = item === 'mirage' && p.lamp ? 'blue' : item;
+    if (icon.dataset.item !== art) {
+      icon.dataset.item = art;
+      icon.hidden = !item;
+      if (item) {
+        const c = icon.getContext('2d');
+        c.clearRect(0, 0, 96, 96);
+        c.drawImage(Props.token(item, art === 'blue'), -20, -20, 136, 136);
+      }
+    }
     set(
-      '#hint',
+      '#hintText',
       target
         ? target.label + (target.type === 'mark' ? '' : touchScreen.matches ? ' · Действие' : ' · E')
         : p.caught
@@ -834,11 +859,15 @@
               ? touchScreen.matches
                 ? 'Слева ходи · справа смотри в любую сторону'
                 : 'WASD · обзор мышью или ← ↑ ↓ → · R выровнять · F фонарь'
-              : !p.lamp && n === 66
-                ? touchScreen.matches
-                  ? 'Нажми на значок фонаря'
-                  : 'Включи фонарь · F'
-                : '',
+              : Hotel.activeKeys(world).length &&
+                  world.time - world.lastKeyTime >= 25 &&
+                  world.time - world.lastKeyTime < 31
+                ? 'Ищи золотой отблеск на тумбочках'
+                : !p.lamp && n === 66
+                  ? touchScreen.matches
+                    ? 'Нажми на значок фонаря'
+                    : 'Включи фонарь · F'
+                  : '',
     );
   }
   function panel() {
@@ -1097,7 +1126,7 @@
   <button id="journalMenu" class="half">Дневник · 07:12</button>
   <a class="story-link half" href="./demo/">Сюжетная демоверсия</a>
  </div>
- <p class="instructions">Один или в комнате до 4 игроков<br>Свети фонарём на знаки домика, чтобы найти тайник.</p>`;
+ <p class="instructions">Один или в комнате до 4 игроков<br>Ищи ключи в тумбочках. Посвети на домик на шкафу, чтобы найти тайник.</p>`;
     const field = $('#nickname');
     field.value = nick;
     field.oninput = () => {

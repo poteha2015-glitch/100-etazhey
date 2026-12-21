@@ -178,5 +178,19 @@ function HotelMusic(slider, label) {
     note(t + 0.39, 123, 0.135, 0.007, 0.32, 48, true);
     note(t + 0.47, 812, 0.047, 0.003, 0.16, 280);
   }
-  return { prepare, start, update, warn, shut };
+  function search(kind) {
+    if (!playing || context.state !== 'running') return;
+    const t = context.currentTime + 0.012;
+    if (kind === 'slide') {
+      note(t, 106, 0.095, 0.006, 0.12, 63, true);
+      note(t + 0.042, 215, 0.048, 0.045, 0.28, 148, true);
+      note(t + 0.29, 128, 0.08, 0.004, 0.12, 54, true);
+    } else if (kind === 'key' || kind === 'coin') {
+      const hz = kind === 'key' ? 988 : 1319;
+      note(t, hz, 0.066, 0.004, 0.35, hz * 0.97);
+      note(t + 0.075, hz * 1.5, 0.04, 0.004, 0.46);
+    } else if (kind === 'battery') note(t, 391, 0.06, 0.02, 0.28, 784);
+    else note(t, 500, 0.051, 0.016, 0.41, 90, true);
+  }
+  return { prepare, start, update, warn, shut, search };
 }

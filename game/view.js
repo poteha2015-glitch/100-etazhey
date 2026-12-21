@@ -869,18 +869,13 @@ function HotelView(canvas, still = false) {
       if (z < 0.13) return;
       const person = type === 'person';
       const model = person ? Hotel.twinKind : type === 'shadow' ? kind : 0;
-      const size =
-        Creatures.heights[model] ||
-        { coin: 0.204, key: 0.355, mirage: 0.355, battery: 0.285, bag: 0.52 }[type];
+      const size = Creatures.heights[model] || 0.52;
       const unit = focal / z,
         h = unit * size;
       const sx = W / 2 + unit * (dy * ca - dx * sa);
       if (sx < -0.76 * h || sx >= W + 0.76 * h) return;
-      const resting = model || type === 'bag';
       const t = reduced ? 0 : time;
-      const offset = resting
-        ? size / 2
-        : (type === 'key' || type === 'mirage' ? 0.607 : 0.49) + 0.032 * Math.sin(t * 2.7 + x + y);
+      const offset = size / 2;
       const cy = horizon + unit * (0.825 - offset);
       if (cy + h * 0.69 < 0 || cy - h * 0.72 > H) return;
       let start = -1,
@@ -964,15 +959,10 @@ function HotelView(canvas, still = false) {
           );
         }
       } else if (type === 'bag') Props.luggage(ctx, h, angle - 0.9, t);
-      else Props.pickup(ctx, type, h, t + x * 0.24, type === 'mirage' && p.lamp);
       ctx.restore();
     }
     const sprites = [
-      ...world.loot
-        .filter((o) => o.drawer || !o.got)
-        .map((o) => ({ ...o, type: o.drawer ? 'drawer' : 'coin' })),
-      ...Hotel.activeKeys(world).map((o) => ({ ...o, type: 'key' })),
-      ...world.batteries.filter((o) => !o.got).map((o) => ({ ...o, type: 'battery' })),
+      ...(still ? [] : Hotel.spots(world).map((o) => ({ ...o, type: o.drawer ? 'drawer' : 'desk' }))),
       ...world.closets.map((o) => ({ ...o, type: 'closet' })),
       ...world.props.map((o) =>
         o.type === 'drawer'
@@ -993,8 +983,6 @@ function HotelView(canvas, still = false) {
       sprites.push({ type: 'wardrobe', x: 5.5 + slide * slide * (3 - 2 * slide), y: 4.21 });
     }
     if (floor !== 13 || Hotel.count(world) === 3) sprites.push({ ...world.door, type: 'door' });
-    if (world.anomaly?.kind === 'mirage')
-      for (const o of world.anomaly.keys) if (!o.got) sprites.push({ ...o, type: 'mirage' });
     sprites
       .filter((o) => o.y >= world.hotelHeight === !!world.below)
       .sort((a, b) => Hotel.distance(p, b) - Hotel.distance(p, a))

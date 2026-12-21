@@ -66,7 +66,7 @@ function createShop({ profile, purchase, useItem, reset, avatarSlot, inRoom, bin
         ? 'В комнате игра продолжается, пока открыт магазин.'
         : skins
           ? 'Купленный скин остаётся у тебя.'
-          : 'Монеты лежат на этажах и в тумбочках.';
+          : 'Ищи монеты на столах и в ящиках тумбочек.';
   }
   function open(id) {
     if (active()) return;

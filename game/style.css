@@ -366,7 +366,7 @@ kbd {
   gap: 5px;
 }
 #messages > *:not(:empty),
-#hint:not(:empty) {
+#hint:has(#hintText:not(:empty)) {
   border-radius: 4px;
   background: #120f0ed9;
   padding: 7px 12px;
@@ -1547,4 +1547,24 @@ dialog.store::backdrop {
     font-size: 16px;
     padding: 5px;
   }
+}
+
+#hint:has(#hintText:empty) {
+  display: none;
+}
+#hint:has(#findIcon:not([hidden])) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
+  border: 1px solid #d5ab7296;
+  color: #ffe6ad;
+  padding: 0 12px 0 2px;
+  background: linear-gradient(110deg, #3b2619f5, #110f0ef2);
+}
+#findIcon {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
 }
