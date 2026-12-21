@@ -47,6 +47,7 @@ const Mesh = (() => {
         dy = -cx / det,
         ex = -by / det,
         ey = bx / det;
+      const texture = a[8];
       const bz = b[2] - a[2],
         cz = c[2] - a[2];
       for (let y = y0; y <= y1; y++) {
@@ -62,6 +63,19 @@ const Mesh = (() => {
           data[j] = a[3] * t + b[3] * f + c[3] * g;
           data[j + 1] = a[4] * t + b[4] * f + c[4] * g;
           data[j + 2] = a[5] * t + b[5] * f + c[5] * g;
+          // Orthographic projection makes linear interpolation of UVs exact.
+          if (texture) {
+            const u = Math.round(a[6] * t + b[6] * f + c[6] * g),
+              v = Math.round(a[7] * t + b[7] * f + c[7] * g);
+            if (u >= 0 && u < texture.width && v >= 0 && v < texture.height) {
+              const k = 4 * (u + v * texture.width),
+                pixels = texture.data;
+              const alpha = pixels[k + 3] / 255;
+              const brightness = (a[9] * t + b[9] * f + c[9] * g) * alpha;
+              for (let channel = 0; channel < 3; channel++)
+                data[j + channel] = data[j + channel] * (1 - 0.72 * alpha) + pixels[k + channel] * brightness;
+            }
+          }
           data[j + 3] = 255;
         }
       }
@@ -182,6 +196,36 @@ const Mesh = (() => {
         last = row;
       }
     }
+    // Closed cross-sections with fixed texture coordinates. Recalculate normals
+    // after the joints move so the specular highlights follow each bend.
+    function loft(rings, mat, texture) {
+      let last;
+      for (let j = 0; j < rings.length; j++) {
+        const ring = rings[j],
+          n = ring.length;
+        const previous = rings[Math.max(0, j - 1)],
+          next = rings[Math.min(rings.length - 1, j + 1)];
+        const row = ring.map((p, i) => {
+          const tangent = sub(next[i], previous[i]);
+          const round = sub(ring[(i + 1) % n], ring[(i + n - 1) % n]);
+          let normal = unit(cross(round, tangent));
+          const radial = sub(p, ring[(i + (n >> 1)) % n]);
+          if (normal[0] * radial[0] + normal[1] * radial[1] + normal[2] * radial[2] < 0)
+            normal = normal.map((v) => -v);
+          const v = vertex(p[0], p[1], p[2], ...normal, mat);
+          if (texture)
+            v.push(
+              p[3],
+              p[4],
+              texture,
+              0.75 + 0.23 * normal[1] + 0.3 * Math.max(0, cos * normal[2] - sin * normal[0]),
+            );
+          return v;
+        });
+        stitch(last, row);
+        last = row;
+      }
+    }
     function eye(p, radii, color) {
       oval(p, radii, color, 10);
       lights.push([project(...p), Math.max(...radii), color]);
@@ -193,7 +237,14 @@ const Mesh = (() => {
         if (depth[index] > z + r * 1.4) continue;
         const radius = Math.max(4, scale * r * 3.3);
         const light = ctx.createRadialGradient(px, py, 0, px, py, radius);
-        const tint = color[2] > 150 ? '155,231,255' : color[1] < 80 ? '255,23,56' : '255,108,14';
+        const tint =
+          color[0] > 230 && color[2] > 150
+            ? '255,225,171'
+            : color[2] > 150
+              ? '155,231,255'
+              : color[1] < 80
+                ? '255,23,56'
+                : '255,108,14';
         light.addColorStop(0, 'rgba(255,251,197,.95)');
         light.addColorStop(0.24, 'rgba(' + tint + ',.65)');
         light.addColorStop(1, 'rgba(' + tint + ',0)');
@@ -203,7 +254,17 @@ const Mesh = (() => {
       const k = displayHeight / height;
       target.drawImage(canvas, x - (w * k) / 2, footY - (h * k) / 2 - displayHeight / 2, w * k, h * k);
     }
-    return { begin, tube, oval, eye, finish };
+    return {
+      begin,
+      tube,
+      oval,
+      eye,
+      loft,
+      get detail() {
+        return detail;
+      },
+      finish,
+    };
   }
 
   const buffers = new Map();

@@ -328,7 +328,7 @@
       panelRow: grid[3],
       searched: world.loot.map((o) => o.got),
       freeze: world.freeze,
-      monsters: monsters.map(({ x, y, kind, copy, reveal, travel, facing, rush }) => ({
+      monsters: monsters.map(({ x, y, kind, copy, reveal, travel, facing, rush, hover }) => ({
         x,
         y,
         kind,
@@ -337,6 +337,7 @@
         travel,
         facing,
         rush,
+        hover,
       })),
     };
   }
