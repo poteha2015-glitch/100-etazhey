@@ -856,10 +856,8 @@ const Hotel = (() => {
         (m.kind !== 2 && d < Math.min(8, 4.5 + w.floor * 0.12) && linesClear(w, m, p))
       );
     });
-    if (m.kind === 3) {
-      m.hover = (m.hover || 0) + dt;
-      if (rush(w, m, victim, living, dt)) return;
-    }
+    if (!twin) m.hover = (m.hover || 0) + dt;
+    if (m.kind === 3 && rush(w, m, victim, living, dt)) return;
     if (victim) {
       m.memory = at(victim);
       m.alert = 6;
