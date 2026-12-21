@@ -798,7 +798,9 @@ const Hotel = (() => {
       if (r.seconds > 0) return true;
       r.phase = 'dash';
       dt = -r.seconds;
+      r.seconds = 0;
     }
+    r.seconds += dt;
     // Short steps keep the rush from crossing a player or cutting a wall corner on slow frames.
     let budget = Math.min(r.remaining, dt * 8);
     let stopped = false;
@@ -854,7 +856,10 @@ const Hotel = (() => {
         (m.kind !== 2 && d < Math.min(8, 4.5 + w.floor * 0.12) && linesClear(w, m, p))
       );
     });
-    if (m.kind === 3 && rush(w, m, victim, living, dt)) return;
+    if (m.kind === 3) {
+      m.hover = (m.hover || 0) + dt;
+      if (rush(w, m, victim, living, dt)) return;
+    }
     if (victim) {
       m.memory = at(victim);
       m.alert = 6;

@@ -26,15 +26,6 @@ function drawShadow(ctx, kind, h) {
   ctx.drawImage(atlas, x, y, width, height, -w / 2, -h / 2, w, h);
 }
 
-// Move the entire illustration without distorting its armour, eye or tentacles.
-function drawFloatingShadow(ctx, kind, h, travel) {
-  const { sway } = Creatures.pose(kind, travel);
-  ctx.save();
-  ctx.translate(0, Math.round(h * 0.015 * sway));
-  drawShadow(ctx, kind, h);
-  ctx.restore();
-}
-
 function drawAvatar(ctx, id, slot, reveal, caught) {
   const outfit = Gear.skins.find((v) => v.id === id);
   const color = caught ? '#e56b52' : reveal ? '#461729' : outfit?.color || Hotel.colors[slot - 1];
@@ -167,22 +158,7 @@ function illustrateRecords() {
   const models = [...grid.querySelectorAll('canvas')].map((canvas, i) => {
     const kind = Number(canvas.dataset.kind),
       c = canvas.getContext('2d');
-    if (!Creatures.hasModel(kind)) {
-      canvas.setAttribute('role', 'img');
-      canvas.setAttribute('aria-label', Hotel.name(kind));
-      function paint() {
-        c.clearRect(0, 0, canvas.width, canvas.height);
-        c.save();
-        c.translate(canvas.width / 2, canvas.height / 2);
-        c.shadowBlur = 22;
-        c.shadowColor = '#080509';
-        drawFloatingShadow(c, kind, canvas.height * 0.94, drawings ? 0 : elapsed * 0.43);
-        c.restore();
-      }
-      paint();
-      return { canvas, paint, rotatable: false };
-    }
-    let yaw = [-0.63, -0.69, 0, -0.39, -0.52, -0.41][i],
+    let yaw = [-0.63, -0.69, 1.49, -0.39, -0.52, -0.41][i],
       drag = null;
     canvas.setAttribute('role', 'slider');
     canvas.setAttribute('aria-label', Hotel.name(kind) + ' · поворот');
@@ -217,12 +193,12 @@ function illustrateRecords() {
         c,
         220,
         304,
-        kind === 4 ? 264 : 279,
+        kind === 3 ? 297 : kind === 4 ? 264 : 279,
         kind,
         yaw,
         elapsed * [0.81, 0.94, 0.88, 0.86, 1.04, 0.93][i],
         false,
-        { reveal: true },
+        { reveal: true, atlas: shadows, clock: elapsed },
       );
     }
     function rotate(a) {
@@ -246,15 +222,14 @@ function illustrateRecords() {
       rotate(yaw + (e.key === 'ArrowLeft' ? -0.25 : 0.25));
     };
     rotate(yaw);
-    return { canvas, paint, rotatable: true };
+    return { canvas, paint };
   });
   function controls() {
     toggle.disabled = drawings;
     toggle.textContent = walking ? 'Остановить шаг' : 'Включить ходьбу';
     art.textContent = drawings ? '3D-модели' : 'Рисунки';
     grid.querySelector('small').hidden = drawings;
-    for (const { canvas, rotatable } of models) {
-      if (!rotatable) continue;
+    for (const { canvas } of models) {
       canvas.tabIndex = drawings ? -1 : 0;
       canvas.setAttribute('aria-disabled', drawings);
     }
@@ -861,6 +836,9 @@ function HotelView(canvas) {
           trim: outfit?.trim,
           reveal: !!o.reveal,
           caught: o.caught,
+          atlas: shadows,
+          clock: o.hover,
+          rush: o.rush,
         };
         const yaw = angle + Math.PI - (o.facing ?? o.angle ?? angle + Math.PI);
         ctx.save();
@@ -868,14 +846,22 @@ function HotelView(canvas) {
           ctx.shadowColor = '#9eddf9';
           ctx.shadowBlur = 6;
         }
-        if (!Creatures.hasModel(model)) {
-          drawFloatingShadow(ctx, model, h, reduced ? 0 : (o.travel || 0) * 0.24);
-        } else if (o.caught) {
+        if (o.caught) {
           ctx.translate(0, h * 0.36);
           ctx.rotate(-Math.PI / 2);
           Creatures.draw(ctx, 0, h * 0.39, h * 0.78, model, 0, 0, true, style);
         } else {
-          Creatures.draw(ctx, 0, h * 0.5, h, model, yaw, o.travel || 0, reduced || !o.travel, style);
+          Creatures.draw(
+            ctx,
+            0,
+            h * 0.5,
+            h,
+            model,
+            yaw,
+            o.travel || 0,
+            reduced || (!o.travel && model !== 3),
+            style,
+          );
         }
         ctx.restore();
         if (person) {

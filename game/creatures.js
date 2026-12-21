@@ -127,7 +127,7 @@ const Creatures = (() => {
         );
       }
     }
-    return { tube, oval, eye, ...motion, step, blade, limb, talon, leg, crest };
+    return { mesh, travel, tube, oval, eye, ...motion, step, blade, limb, talon, leg, crest };
   }
 
   // A forked lower body, arched neck and swept knife-like head.
@@ -515,8 +515,8 @@ const Creatures = (() => {
     }
   }
 
-  // Shadow №3 keeps its original painted silhouette in the gallery and in the hotel.
-  const models = [null, reaper, rook, null, monarch, first, guest, listener];
+  const third = typeof module === 'undefined' ? ShadowThree : require('./shadow3.js');
+  const models = [null, reaper, rook, third.draw, monarch, first, guest, listener];
   const hasModel = (kind) => !!models[kind];
   function draw(ctx, x, ground, h, kind, yaw, travel, still, style = {}) {
     if (!models[kind] || !Number.isFinite(h) || h < 1) return;

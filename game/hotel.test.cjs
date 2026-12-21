@@ -554,8 +554,8 @@ function corridor(coop = false) {
 function advance(w, n, input = {}) {
   for (let i = 0; i < n; i++) H.tick(w, input, 0.05);
 }
-test('only Shadow 3 keeps the painted design and rushes on floors 51–75 and 99', () => {
-  assert.equal(Creatures.hasModel(3), false);
+test('Shadow 3 has its own model and rushes only on floors 51–75 and 99', () => {
+  assert.equal(Creatures.hasModel(3), true);
   assert.equal(Creatures.heights[3], 1.46);
   for (const n of [1, 26, 50, 51, 66, 75, 76, 99, 100]) {
     const { w, p } = setup(n);
@@ -578,6 +578,7 @@ test('the rush locks onto a direction, misses a sidestep and leaves a safe recov
   assert.ok(p.y > 5.5);
   advance(w, 4);
   assert.equal(m.rush.phase, 'dash');
+  assert.ok(m.hover > 1.5 && m.rush.seconds > 0);
   advance(w, 13);
   assert.equal(m.rush.phase, 'rest');
   assert.equal(m.y, 4.5);
@@ -647,4 +648,34 @@ test('in a room the rush stops at the first exposed player in its path', () => {
   assert.equal(q.caught, true);
   assert.equal(p.caught, false);
   assert.equal(w.phase, 'playing');
+});
+
+const Third = require('./shadow3.js');
+test('the four tentacles move independently while preserving the joint anchors and bone lengths', () => {
+  assert.equal(Third.paths.length, 4);
+  const position = ({ u, v, s }) => [u, v, s];
+  const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const poses = [Third.pose(0, 0), Third.pose(1, 0), Third.pose(2, 1, { phase: 'dash', seconds: 0.25 })];
+  for (const [id, path] of Third.paths.entries()) {
+    const tips = poses.map((pose) => {
+      const joints = Third.tentacle(path, id, pose).map(position);
+      assert.deepEqual(joints[0], path[0].slice(0, 3));
+      for (let i = 1; i < path.length; i++) {
+        assert.ok(Math.abs(distance(joints[i], joints[i - 1]) - distance(path[i], path[i - 1])) < 1e-8);
+      }
+      return joints.at(-1);
+    });
+    assert.ok(distance(tips[0], tips[1]) > 1);
+    assert.ok(distance(tips[1], tips[2]) > 1);
+  }
+});
+test('Shadow 3 winds up, lunges and settles without snapping between phases', () => {
+  const pose = (phase, seconds, still = false) => Third.pose(1, 0, { phase, seconds }, still);
+  assert.deepEqual(pose('aim', 0), pose('dash', 0));
+  assert.deepEqual(pose('dash', 0.25), pose('rest', 2));
+  assert.equal(pose('aim', 0).tuck, 1);
+  assert.equal(pose('dash', 0.25).sweep, 1);
+  assert.ok(pose('dash', 0.25).jaw > pose('aim', 0).jaw);
+  assert.ok(Math.abs(pose('rest', 0).nod - Third.pose(1, 0).nod) < 1e-8);
+  assert.deepEqual(pose('dash', 0.2, true), Third.pose(10, 4, null, true));
 });
