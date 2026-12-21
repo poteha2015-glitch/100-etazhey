@@ -25,11 +25,31 @@ function moveTo(w, point) {
   }
 }
 
+function take(w, p, spot) {
+  assert.equal(spot.got, false);
+  const target = H.actionTarget(w, p);
+  assert.equal(
+    target?.spot,
+    spot,
+    'selected ' + target?.type + ' instead of ' + spot.item + ' on ' + w.floor,
+  );
+  if (spot.drawer) {
+    assert.equal(target.type, 'drawer');
+    H.act(w, p, 'use');
+    assert.equal(spot.opened, w.time);
+    assert.equal(spot.got, false);
+    assert.equal(H.actionTarget(w, p)?.spot, spot);
+  }
+  assert.equal(H.actionTarget(w, p)?.type, 'take');
+  H.act(w, p, 'use');
+  assert.equal(spot.got, true);
+}
 test('every floor can be completed using movement, keys and the exit', () => {
   for (let floor = 1; floor <= 100; floor++) {
     const { w, p } = setup(floor);
     assert.equal(new Set(w.grid.map((r) => r.length)).size, 1);
     assert.equal(w.keys.length, 3);
+    assert.ok(w.keys.every((k) => k.item === 'key' && k.drawer && k.opened === null && !k.got));
     assert.equal(H.route(w, p, w.batteries[0]).length, 0);
     for (const item of [
       ...w.closets,
@@ -44,14 +64,22 @@ test('every floor can be completed using movement, keys and the exit', () => {
     if (floor === 13) {
       for (let i = 0; i < 3; i++) {
         assert.deepEqual(H.activeKeys(w), [w.keys[i]]);
+        assert.deepEqual(
+          H.spots(w).filter((o) => o.item === 'key'),
+          w.keys.slice(0, i + 1),
+        );
         moveTo(w, w.keys[i]);
+        take(w, p, w.keys[i]);
         if (i === 2) break;
         moveTo(w, { x: 15.5, y: p.y });
         for (let n = 0; n < 20 && w.loop === i; n++) H.tick(w, { one: { x: 1, y: 0, sneak: true } }, 0.05);
         assert.equal(w.loop, i + 1);
       }
     } else {
-      for (const k of w.keys) if (!k.got) moveTo(w, k);
+      for (const k of w.keys) {
+        moveTo(w, k);
+        take(w, p, k);
+      }
     }
     assert.equal(H.count(w), 3);
     assert.ok(earned(w, 'keys'));
@@ -60,6 +88,98 @@ test('every floor can be completed using movement, keys and the exit', () => {
     assert.equal(w.phase, floor === 100 ? 'won' : 'next', 'floor ' + floor);
     if (H.special[floor] || floor === 100) assert.ok(earned(w, String(floor)));
   }
+});
+
+test('the front of each searchable cabinet and desk can be targeted without collecting anything', () => {
+  for (let n = 1; n <= 100; n++) {
+    const w = H.create(n, false, 712);
+    H.join(w, 'one');
+    const p = w.players.one;
+    for (const o of H.spots(w)) {
+      if (o === w.batteries[0]) continue; // Secret passage is still sealed.
+      Object.assign(p, { x: o.x + 1.14 * o.dx, y: o.y + 1.14 * o.dy, angle: Math.atan2(-o.dy, -o.dx) });
+      assert.ok(!H.wall(w, p.x, p.y));
+      const target = H.actionTarget(w, p);
+      assert.equal(target?.spot, o, 'floor ' + n + ' ' + o.item);
+      assert.equal(target.type, o.drawer ? 'drawer' : 'take');
+      assert.ok(!o.got && o.opened === null);
+    }
+  }
+});
+
+test('one player can open a key drawer for a friend and only the finder gets credit', () => {
+  const { w, p, q } = setup(1, true);
+  const [key, next] = w.keys;
+  for (const player of [p, q]) Object.assign(player, { x: key.x, y: key.y });
+  H.tick(w, {}, 0.01);
+  assert.equal(key.opened, null);
+  assert.equal(H.glows(w, p, key), false);
+  q.compass = 2;
+  assert.ok(H.glows(w, q, key));
+  w.time = 25;
+  assert.ok(H.glows(w, p, key));
+  H.act(w, p, 'use');
+  assert.equal(H.count(w), 0);
+  assert.equal(H.actionTarget(w, q).type, 'take');
+  H.act(w, q, 'use');
+  H.act(w, p, 'use');
+  assert.equal(H.count(w), 1);
+  assert.equal(p.stats.keys, 0);
+  assert.equal(q.stats.keys, 1);
+  assert.ok(!H.glows(w, q, key) && !H.glows(w, p, next));
+  w.time += 25;
+  assert.ok(H.glows(w, p, next));
+});
+
+test('a full lamp leaves the battery for later, and open, empty and looted drawers survive a save', () => {
+  const { w, p } = setup();
+  const use = (o) => {
+    Object.assign(p, { x: o.x, y: o.y });
+    H.act(w, p, 'use');
+  };
+  use(w.empty);
+  assert.ok(w.empty.got && w.events.at(-1).text.includes('пуст'));
+  use(w.keys[0]);
+  use(w.keys[0]);
+  use(w.keys[1]);
+  use(w.loot[0]);
+  use(w.loot[0]);
+  use(w.batteries[1]);
+  use(w.batteries[1]);
+  assert.ok(!w.batteries[1].got);
+  p.charge = 15;
+  use(w.batteries[1]);
+  assert.equal(p.charge, 100);
+  const copy = H.create(1, false, w.seed);
+  H.restoreSearch(copy, JSON.parse(JSON.stringify(H.checkpoint(w))));
+  assert.equal(H.count(copy), 1);
+  assert.equal(copy.keys[1].got, false);
+  assert.equal(copy.keys[2].opened, null);
+  for (const o of [copy.keys[0], copy.keys[1], copy.empty, copy.loot[0], copy.batteries[1]])
+    assert.notEqual(o.opened, null);
+  assert.ok(copy.empty.got && copy.loot[0].got && copy.batteries[1].got);
+  w.phase = 'lost';
+  const retry = H.create(1, false, w.seed);
+  H.restoreSearch(retry, H.checkpoint(w));
+  assert.ok(retry.keys.every((o) => o.opened === null && !o.got));
+  assert.ok(retry.loot[0].got);
+});
+
+test('continuing the loop restores the exact active drawer and the floor timer', () => {
+  const { w, p } = setup(13);
+  w.time = 19;
+  Object.assign(p, w.keys[0]);
+  take(w, p, w.keys[0]);
+  p.x = 16.48;
+  H.tick(w, { one: { x: 1, y: 0 } }, 0.05);
+  const copy = H.create(13, false, w.seed);
+  H.restoreSearch(copy, H.checkpoint(w));
+  assert.equal(copy.loop, 1);
+  assert.equal(H.count(copy), 1);
+  assert.equal(copy.time, w.time);
+  assert.equal(copy.lastKeyTime, 19);
+  assert.deepEqual(H.activeKeys(copy), [copy.keys[1]]);
+  assert.ok(!H.spots(copy).includes(copy.keys[2]));
 });
 
 test('the 13th floor loops until the current key is found, even for two runners', () => {
@@ -71,6 +191,8 @@ test('the 13th floor loops until the current key is found, even for two runners'
   assert.ok(p.x < 2 && q.x < 2);
   Object.assign(q, w.keys[0]);
   H.tick(w, {}, 0.01);
+  assert.equal(H.count(w), 0);
+  take(w, q, w.keys[0]);
   assert.equal(H.count(w), 1);
   assert.equal(H.activeKeys(w).length, 0);
   p.x = q.x = 16.48;
@@ -113,6 +235,8 @@ test('flashlight runs out, recharges in the dark and consumes a battery only onc
   assert.equal(p.lamp, true);
   Object.assign(p, w.batteries[1]);
   H.tick(w, {}, 0.01);
+  assert.ok(p.charge < 99);
+  take(w, p, w.batteries[1]);
   assert.equal(p.charge, 100);
   assert.ok(w.batteries[1].got);
   p.charge = 42;
@@ -172,7 +296,7 @@ test('caught friends cannot move or collect keys and must be rescued nearby befo
   H.act(w, q, 'use');
   assert.equal(w.phase, 'playing');
   assert.ok(p.caught);
-  Object.assign(q, { x: p.x - 0.75, y: p.y });
+  Object.assign(q, { x: p.x + w.keys[0].dx * 0.75, y: p.y + w.keys[0].dy * 0.75 });
   H.act(w, q, 'use');
   assert.ok(!p.caught && p.shield > 0 && q.shield > 0);
   assert.ok(earned(w, 'rescue', q));
@@ -206,6 +330,7 @@ test('anomalies expire, fake keys do not count and blackout never repeats on 66'
   const fake = w.anomaly.keys[0];
   Object.assign(p, fake);
   H.tick(w, {}, 0.01);
+  take(w, p, fake);
   assert.ok(fake.got);
   assert.equal(H.count(w), 0);
   w.time = w.anomaly.end;
@@ -248,6 +373,8 @@ test('players share pickups and exactly one mimic stays until the last guest lea
   Object.assign(p, w.keys[0]);
   Object.assign(q, w.keys[0]);
   H.tick(w, {}, 0.01);
+  assert.equal(H.count(w), 0);
+  take(w, q, w.keys[0]);
   assert.equal(H.count(w), 1);
   H.leave(w, 'two');
   H.leave(w, 'three');
@@ -258,22 +385,21 @@ test('players share pickups and exactly one mimic stays until the last guest lea
 
 const Gear = require('./gear.js');
 
-test('every floor has four reachable coins and two searchable drawers, each paid only once', () => {
+test('every floor has six reachable coin stashes in drawers or on desks, each paid only once', () => {
   for (let floor = 1; floor <= 100; floor++) {
     const { w, p } = setup(floor);
     assert.equal(w.loot.length, 6);
-    assert.equal(w.loot.filter((o) => o.drawer).length, 2);
+    assert.equal(w.loot.filter((o) => o.drawer).length, 3);
     assert.equal(new Set(w.loot.map((o) => o.x + ',' + o.y)).size, 6);
     for (const o of w.loot) {
       assert.ok(H.route(w, w.spawn, o).length > 0);
       Object.assign(p, { x: o.x, y: o.y });
       H.tick(w, {}, 0.01);
-      if (o.drawer) {
-        assert.equal(o.got, false);
-        assert.equal(H.actionTarget(w, p).type, 'drawer', 'floor ' + floor);
-        H.act(w, p, 'use');
-        H.act(w, p, 'use');
-      }
+      assert.equal(o.got, false);
+      take(w, p, o);
+      const balance = p.bag.coins;
+      H.act(w, p, 'use');
+      assert.equal(p.bag.coins, balance);
       assert.equal(o.got, true);
     }
     assert.equal(p.bag.coins, 24);
@@ -312,6 +438,8 @@ test('team pickups do not double count and shopping spends only the buyer’s co
   Object.assign(p, w.loot[0]);
   Object.assign(q, w.loot[0]);
   H.tick(w, {}, 0.01);
+  assert.equal(p.bag.coins, 0);
+  take(w, p, w.loot[0]);
   assert.equal(p.bag.coins, 3);
   assert.equal(q.bag.coins, 3);
   H.act(w, q, 'buy:shield');
@@ -319,9 +447,9 @@ test('team pickups do not double count and shopping spends only the buyer’s co
   H.act(w, q, 'buy:cell');
   assert.equal(q.bag.stock.cell, 0);
   assert.equal(q.bag.coins, 3);
-  const drawer = w.loot.find((o) => o.drawer);
+  const drawer = w.loot.find((o) => o.drawer && o.value === 6);
   Object.assign(p, { x: drawer.x, y: drawer.y });
-  H.act(w, p, 'use');
+  take(w, p, drawer);
   assert.equal(q.bag.coins, 9);
   H.act(w, q, 'buy:cell');
   H.act(w, q, 'buy:cell');
@@ -435,11 +563,13 @@ test('the room board credits the finder, not all recipients of the loot', () => 
   Object.assign(p, w.loot[0]);
   Object.assign(q, w.loot[0]);
   H.tick(w, {}, 0.01);
+  take(w, p, w.loot[0]);
   assert.equal(p.bag.coins, q.bag.coins);
   assert.equal(p.stats.coins, 3);
   assert.equal(q.stats.coins, 0);
   Object.assign(q, w.keys[0]);
   H.tick(w, {}, 0.01);
+  take(w, q, w.keys[0]);
   Object.assign(p, { caught: true, x: q.x, y: q.y });
   H.act(w, q, 'use');
   assert.deepEqual(q.stats, { keys: 1, rescues: 1, coins: 0 });
@@ -823,6 +953,9 @@ test('the wardrobe leads to a separate workshop and restores the upstairs run fo
   useMemory(w, 'clock1', 'two');
   assert.ok(!w.story.brass);
   useMemory(w, 'clock2', 'two');
+  assert.ok(w.story.clockDrawer && !w.story.brass);
+  useMemory(w, 'clock2', 'one');
+  assert.equal(H.count(w), 1);
   assert.ok(w.story.brass && earned(w, 'basement'));
   useMemory(w, 'up');
   assert.ok(Object.values(w.players).every((member) => member.y < w.hotelHeight));

@@ -34,7 +34,7 @@ const Hotel = (() => {
   }
   const special = {
     7: ['Квартира · Утро', 'На тумбе справа шкатулка. Запомни эту комнату.'],
-    13: ['Бесконечный коридор', 'По ключу за круг. Справа тумбочка с меткой 07:12.'],
+    13: ['Бесконечный коридор', 'За круг ищи один ключ в ящике. Справа тумбочка «07:12».'],
     27: ['Квартира · Помехи', 'Где пакет у двери? Что-то застряло в телевизоре.'],
     25: ['Заброшенная школа', 'После звонка в классах остались только Тени.'],
     41: ['Квартира № 41', '07:12. Всё на месте, только комнаты отражены.'],
@@ -465,25 +465,72 @@ const Hotel = (() => {
     if (floor === 41 || floor === 99) addTwin(w);
     w.freeze = 0;
     buildMemories(w);
-    w.loot = placeLoot(w);
+    w.lastKeyTime = 0;
+    furnish(w, random);
     return w;
   }
-  // Use the nearest available tile to each anchor. No random state is
-  // needed to restore a partly searched floor or join a room in progress.
-  function placeLoot(w) {
-    const used = [w.spawn, w.door, ...w.closets, ...w.batteries, ...w.keys, ...w.props, ...w.monsters];
-    const cells = freeCells(w).filter(
-      (v) => used.every((u) => distance(u, v) > 0.65) && route(w, w.spawn, v).length,
-    );
+  // Mount every searchable piece against a wall, with a walkable approach.
+  // Reserve its cell and that of the other fixtures before picking the next site.
+  function availableWalls(w) {
+    const sites = [];
+    for (const tile of freeCells(w)) {
+      if (tile.y < 4) continue;
+      for (const [dx, dy] of neighbors) {
+        const { x, y } = tile;
+        if (!wall(w, x - dx, y - dy) || wall(w, x + dx, y + dy)) continue;
+        sites.push({ x: x - 0.27 * dx, y: y - 0.27 * dy, dx, dy });
+      }
+    }
+    return sites;
+  }
+  function furnish(w, random) {
     const hall = w.floor === 13;
+    const occupied = [w.door, w.spawn, ...w.panels, ...w.closets, ...w.monsters, ...w.props];
+    const sites = availableWalls(w).filter((v) => occupied.every((o) => distance(v, o) > 0.8));
+    // Keep the hiding place, story props and exit easy to use, even on touch screens.
+    const avoid = [...w.panels, ...w.closets, w.door, ...w.props.filter((o) => o.memory)];
+    const reserved = [];
+    function place(anchor, item, drawer, value = 0) {
+      let best,
+        least = Infinity;
+      for (const v of sites) {
+        if (reserved.some((o) => distance(o, v) < 0.9)) continue;
+        const approach = { x: v.x + v.dx * 1.12, y: v.y + v.dy * 1.12 };
+        const risk = avoid.some((o) => distance(v, o) < 1.53) ? 5 : 0;
+        const blocked = [...occupied, ...reserved].some((o) => distance(approach, o) < 0.69) ? 3 : 0;
+        const crowded = reserved.some((o) => distance(v, o) < 1.45) ? 2 : 0;
+        const cost = distance(v, anchor) + risk + blocked + crowded + random(100) * 0.006;
+        if (cost < least) {
+          best = v;
+          least = cost;
+        }
+      }
+      if (!best) throw new Error('No wall space on floor ' + w.floor);
+      reserved.push(best);
+      return { ...best, item, drawer, value, got: false, opened: null };
+    }
+    // Story props on 13 must stay accessible across all three loops.
+    const keySpots = hall
+      ? points([
+          [9, 1],
+          [12, 1],
+          [6, 3],
+        ])
+      : w.keys;
+    w.keys = keySpots.map((o) => place(o, 'key', true));
+    w.batteries = w.batteries.map((o, i) =>
+      i === 0
+        ? { ...o, y: 1.24, dx: 0, dy: 1, item: 'battery', drawer: false, got: false, opened: null }
+        : place(o, 'battery', i % 2 === 1),
+    );
     const anchors = hall
       ? [
-          [3, 2],
-          [6, 1],
-          [9, 2],
-          [14, 2],
-          [4, 1],
-          [12, 3],
+          [2, 3],
+          [14, 1],
+          [11, 1],
+          [15, 3],
+          [5, 1],
+          [9, 3],
         ]
       : [
           [3, 1],
@@ -493,18 +540,59 @@ const Hotel = (() => {
           [4, 2],
           [11, 8],
         ];
-    return anchors.map(([x, y], i) => {
-      const target = cell([x, y]);
-      const drawer = i >= 4;
-      function score(v) {
-        const byWall = neighbors.some(([dx, dy]) => wall(w, v.x + dx, v.y + dy));
-        const crowded = drawer && [...w.panels, ...w.closets, w.door].some((o) => distance(o, v) < 1.36);
-        return distance(v, target) + (drawer && !byWall ? 0.55 : 0) + (crowded ? 2 : 0);
+    w.loot = points(anchors).map((o, i) => place(o, 'coin', i === 0 || i >= 4, i >= 4 ? 6 : 3));
+    if (!hall) w.empty = place(cell([6 + random(7), 6 + random(4)]), 'empty', true);
+  }
+  function spots(w) {
+    const keys = w.floor === 13 ? w.keys.filter((k, i) => i <= w.loop) : w.keys;
+    return [...keys, ...w.batteries, ...w.loot, ...(w.empty ? [w.empty] : []), ...(w.anomaly?.keys || [])];
+  }
+  function glows(w, p, o) {
+    return o.item === 'key' && !o.got && (p.compass > 0 || w.time - w.lastKeyTime >= 25);
+  }
+  function searchTarget(w, p) {
+    let spot,
+      nearest = Infinity;
+    for (const o of spots(w)) {
+      if (o.got || !near(w, p, o, 1.52)) continue;
+      const d = distance(o, p);
+      const facing = ((o.x - p.x) * Math.cos(p.angle) + (o.y - p.y) * Math.sin(p.angle)) / Math.max(0.001, d);
+      if (d > 0.66 && facing < 0.46) continue;
+      const score = d < 0.5 ? d - 1 : d - 0.85 * facing;
+      if (score < nearest) {
+        spot = o;
+        nearest = score;
       }
-      const best = cells.reduce((a, b) => (score(a) <= score(b) ? a : b));
-      cells.splice(cells.indexOf(best), 1);
-      return { ...best, drawer, value: drawer ? 6 : 3, got: false };
-    });
+    }
+    if (!spot) return null;
+    if (spot.drawer && spot.opened == null) return { type: 'drawer', spot, label: 'Выдвинуть ящик' };
+    const label = {
+      key: 'Взять ключ',
+      mirage: 'Взять ключ',
+      coin: 'Взять монеты · +' + spot.value,
+      battery: p.charge >= 90 ? 'Фонарь заряжен' : 'Зарядить фонарь',
+    }[spot.item];
+    return { type: 'take', spot, label };
+  }
+  function search(w, p, spot) {
+    if (spot.got) return;
+    if (spot.drawer && spot.opened == null) {
+      spot.opened = w.time;
+      spot.got = spot.item === 'empty';
+      w.events.push({ text: spot.got ? 'Ящик пуст.' : null, to: p.slot, sound: 'slide' });
+      return;
+    }
+    if (spot.item === 'battery' && p.charge >= 90)
+      return event(w, 'Заряда пока хватает. Оставь батарейку на потом.', p);
+    if (spot.item === 'coin') collect(w, spot, p);
+    if (spot.item === 'key') takeKey(w, spot, p);
+    if (spot.item === 'mirage') event(w, 'Ключ рассыпался в пыль.', p);
+    if (spot.item === 'battery') {
+      p.charge = 100;
+      event(w, 'Батарейка · заряд 100%', p);
+    }
+    spot.got = true;
+    w.events.push({ sound: spot.item, to: p.slot });
   }
   // The lower landing is a disconnected part of floor 1. Its staircase
   // takes the party together and leaves every upstairs pickup untouched.
@@ -564,27 +652,48 @@ const Hotel = (() => {
     }
   }
   function checkpoint(w) {
+    // Continue an interrupted search, but start a new key hunt on defeat.
+    const retry = w.phase === 'lost' || w.phase === 'retry';
     return {
       floor: w.floor,
       seed: w.seed,
       story: { ...w.story },
       got: w.loot.map((o) => o.got),
+      searched: [...w.loot, ...w.keys, ...w.batteries].map(
+        (o) => o.opened != null && (!retry || o.item !== 'key'),
+      ),
+      empty: !!w.empty?.got,
+      cells: w.batteries.map((o) => !!o.got),
       open: w.open,
       below: w.below,
-      keys: w.below ? w.keys.map((k) => !!k.got) : undefined,
+      keys: w.keys.map((k) => !retry && k.got),
+      loop: retry ? 0 : w.loop,
+      elapsed: retry ? 0 : w.time,
+      lastKeyTime: retry ? 0 : w.lastKeyTime,
     };
   }
   function restoreSearch(w, state) {
     if (state?.floor !== w.floor || !Array.isArray(state.got)) return;
     w.loot.forEach((o, i) => (o.got = state.got[i] === true));
+    w.keys.forEach((o, i) => (o.got = state.keys?.[i] === true));
+    if (w.floor === 13 && Number.isInteger(state.loop))
+      w.loop = Math.min(2, count(w), Math.max(0, state.loop));
+    if (Number.isFinite(state.elapsed) && state.elapsed > 0) {
+      w.time = state.elapsed;
+      w.nextAnomaly += w.time;
+      if (Number.isFinite(state.lastKeyTime))
+        w.lastKeyTime = Math.min(w.time, Math.max(0, state.lastKeyTime));
+    }
+    w.batteries.forEach((o, i) => (o.got = state.cells?.[i] === true));
+    [...w.loot, ...w.keys, ...w.batteries].forEach((o, i) => {
+      if (o.drawer && (o.got || state.searched?.[i] === true)) o.opened = -1;
+    });
+    if (w.empty && state.empty) Object.assign(w.empty, { got: true, opened: -1 });
     if (state.open) {
       uncover(w);
       w.openedAt = -1;
     }
-    if (w.floor === 1 && w.open && state.below) {
-      stairs(w, true);
-      w.keys.forEach((o, i) => (o.got = state.keys?.[i] === true));
-    }
+    if (w.floor === 1 && w.open && state.below) stairs(w, true);
   }
   function memoryTarget(w, p) {
     const o = w.props.find((o) => o.memory && near(w, p, o, 1.42));
@@ -595,7 +704,7 @@ const Hotel = (() => {
       up: 'Вернуться на этаж 1',
       clock0: 'Проверить часы · 07:10',
       clock1: 'Проверить часы · 07:11',
-      clock2: 'Проверить часы · 07:12',
+      clock2: s.clockDrawer ? 'Взять латунный ключ' : 'Выдвинуть ящик · 07:12',
       box: s.brass ? 'Открыть латунным ключом' : 'Осмотреть замок',
       deposit: 'Оставить 1 монету · 07:12',
       film: 'Достать негатив из телевизора',
@@ -603,7 +712,7 @@ const Hotel = (() => {
       print: s.film ? 'Приложить негатив к экрану' : 'Осмотреть экран',
     };
     if (s[o.memory] || (o.memory.startsWith('clock') && s.brass) || (o.memory === 'photo' && s.empty)) return;
-    return { type: 'memory', memory: o.memory, label: labels[o.memory] };
+    return { type: 'memory', memory: o.memory, label: labels[o.memory], prop: o };
   }
   function memoryAction(w, p, id) {
     const s = w.story;
@@ -626,6 +735,12 @@ const Hotel = (() => {
         event(w, 'Стрелки дрогнули. До 07:12 ещё ' + (id === 'clock0' ? 'две минуты.' : 'минута.'), p);
         return;
       case 'clock2':
+        if (!s.clockDrawer) {
+          s.clockDrawer = true;
+          w.events.push({ sound: 'slide', to: p.slot });
+          return;
+        }
+        w.events.push({ sound: 'key', to: p.slot });
         return find('brass', 'Латунный ключ · На бирке выгравировано «7».', 'basement');
       case 'box':
         if (!s.brass) return event(w, 'Нет ключа. На крышке выцарапано «−1».', p);
@@ -660,7 +775,7 @@ const Hotel = (() => {
     p.stats.coins += o.value;
     for (const member of actors(w))
       if (member.bag) member.bag.coins = Math.min(999999, member.bag.coins + o.value);
-    event(w, '+' + o.value + (o.drawer ? ' монет из тумбочки' : ' монеты') + (w.coop ? ' каждому' : ''));
+    event(w, '+' + o.value + (o.value === 3 ? ' монеты' : ' монет') + (w.coop ? ' каждому' : ''));
   }
   function addMonster(w, kind, xy) {
     w.monsters.push({
@@ -739,7 +854,18 @@ const Hotel = (() => {
     const friend = actors(w).find((o) => o.caught && near(w, p, o, 1.55));
     if (friend) return { type: 'rescue', friend, label: 'Спасти · ' + label(friend) };
     const memory = memoryTarget(w, p);
-    if (memory || w.below) return memory || null;
+    if (w.below) return memory || null;
+    const find = searchTarget(w, p);
+    if (
+      memory &&
+      (!find ||
+        distance(p, memory.prop) < 0.55 ||
+        (distance(p, find.spot) > 0.65 &&
+          aimedAt(p, memory.prop, 0.78) &&
+          distance(p, memory.prop) < distance(p, find.spot)))
+    )
+      return memory;
+    if (find && distance(p, find.spot) < 0.65) return find;
     if (!w.open) {
       const panel = w.panels.find((o) => near(w, p, o, 1.18));
       if (panel) {
@@ -755,18 +881,19 @@ const Hotel = (() => {
               crack: 'Разобрать кладку',
             }[panel.cover],
           };
-        if (facing || !w.closets.some((o) => near(w, p, o, 1.32)))
+        if (facing || (!find && !w.closets.some((o) => near(w, p, o, 1.32))))
           return { type: 'mark', label: 'Направь луч на домик' };
       }
     }
-    const drawer = w.loot.find((o) => o.drawer && !o.got && near(w, p, o, 1.42));
-    if (drawer) return { type: 'drawer', drawer, label: 'Обыскать тумбочку' };
+    if (find && !near(w, p, w.door, 0.6) && !w.closets.some((o) => near(w, p, o, 0.6))) return find;
     if (near(w, p, w.door, 1.6)) return { type: 'door', label: 'Открыть дверь' };
     if (w.closets.some((o) => near(w, p, o, 1.32))) return { type: 'hide', label: 'Спрятаться' };
     return null;
   }
   function takeKey(w, k, p) {
     k.got = true;
+    k.opened ??= w.time;
+    w.lastKeyTime = w.time;
     p.stats.keys++;
     const n = count(w);
     event(
@@ -821,7 +948,8 @@ const Hotel = (() => {
       case 'memory':
         return memoryAction(w, p, target.memory);
       case 'drawer':
-        return collect(w, target.drawer, p);
+      case 'take':
+        return search(w, p, target.spot);
       case 'exit':
         p.hidden = false;
         return;
@@ -861,7 +989,7 @@ const Hotel = (() => {
           w.below
             ? w.story.brass
               ? 'Лестница наверх в начале коридора.'
-              : 'Ищи напольные часы со временем 07:12.'
+              : 'Открой тумбочку под часами 07:12.'
             : 'Подойди к тумбочке, шкафу, двери или знаку домика.',
           p,
         );
@@ -893,33 +1021,18 @@ const Hotel = (() => {
       if (w.loop < count(w)) w.loop++;
       event(
         w,
-        ['Опять 07:12. Найди ключ в коридоре.', '07:13. Теперь ключ слева.', '07:14. Ищи справа.'][w.loop],
+        ['Опять 07:12. Обыщи тумбочки слева.', '07:13. Теперь ключ слева.', '07:14. Ищи справа.'][w.loop],
         p,
       );
     }
   }
-  function items(w, p, dt) {
+  function updateLampAndShield(w, p, dt) {
     if (!w.below) p.shield = Math.max(0, p.shield - dt);
     p.charge = Math.max(0, Math.min(100, p.charge + dt * (p.lamp ? -2 : 1.6)));
     if (!p.charge && p.lamp) {
       p.lamp = false;
       event(w, 'Фонарь разряжен. Заряд восстанавливается.', p);
     }
-    if (w.below || p.caught || p.hidden) return;
-    for (const o of w.loot) if (!o.drawer && !o.got && near(w, p, o, 0.68)) collect(w, o, p);
-    for (const k of activeKeys(w)) if (near(w, p, k, 0.68)) takeKey(w, k, p);
-    for (const b of w.batteries)
-      if (!b.got && p.charge < 90 && near(w, p, b, 0.7)) {
-        b.got = true;
-        p.charge = 100;
-        event(w, 'Батарейка · заряд 100%', p);
-      }
-    if (w.anomaly?.kind === 'mirage')
-      for (const k of w.anomaly.keys)
-        if (!k.got && near(w, p, k, 0.68)) {
-          k.got = true;
-          event(w, 'Ключ рассыпался в пыль.', p);
-        }
   }
   function freeCells(w) {
     const cells = [];
@@ -1135,11 +1248,24 @@ const Hotel = (() => {
     w.lastAnomaly = kind;
     w.anomaly = { kind, end: w.time + 6, keys: [] };
     if (kind === 'mirage') {
-      const cells = freeCells(w).filter(
-        (v) => w.keys.every((k) => distance(k, v) > 1.2) && actors(w).every((p) => distance(v, p) > 1.2),
-      );
-      for (let i = 0; i < 5 && cells.length; i++)
-        w.anomaly.keys.push(...cells.splice(Math.floor(Math.random() * cells.length), 1));
+      const used = [
+        w.spawn,
+        w.door,
+        ...w.keys,
+        ...w.closets,
+        ...w.loot,
+        ...w.batteries,
+        ...w.props,
+        ...w.panels,
+        ...actors(w),
+      ];
+      if (w.empty) used.push(w.empty);
+      const cells = availableWalls(w).filter((v) => used.every((o) => distance(v, o) > 1.42));
+      while (cells.length && w.anomaly.keys.length < 5) {
+        const [v] = cells.splice(Math.floor(Math.random() * cells.length), 1);
+        if (w.anomaly.keys.every((o) => distance(v, o) > 1.42))
+          w.anomaly.keys.push({ ...v, item: 'mirage', drawer: true, opened: null, got: false });
+      }
     }
     for (const p of actors(w)) p.survivor = !p.caught;
     w.nextAnomaly = w.time + 20 + Math.random() * 16;
@@ -1153,7 +1279,7 @@ const Hotel = (() => {
       if (!w.below)
         for (const effect of ['silence', 'speed', 'compass']) p[effect] = Math.max(0, p[effect] - dt);
       walk(w, p, inputs[id] || {}, dt);
-      items(w, p, dt);
+      updateLampAndShield(w, p, dt);
     }
     if (w.below) return;
     anomaliesTick(w);
@@ -1180,6 +1306,8 @@ const Hotel = (() => {
     route,
     linesClear,
     activeKeys,
+    spots,
+    glows,
     count,
     actionTarget,
     name,
