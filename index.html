@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#100e0e" />
     <title>100 этажей — Не оглядывайся</title>
-    <link rel="stylesheet" href="./game/style.css?v=34" />
+    <link rel="stylesheet" href="./game/style.css?v=37" />
     <script async src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
   </head>
   <body>
@@ -85,6 +85,7 @@
             <output id="codeStatus" for="gameCode prankPassword" aria-live="polite"></output>
           </form>
           <button id="openPranks" hidden>Пранк-панель</button>
+          <button id="showJournal">Дневник <kbd>J</kbd></button>
           <button id="showLeaders">Таблица лидеров <kbd>L</kbd></button>
           <label class="volume" for="music"
             >Музыка <input type="range" id="music" min="0" max="100" step="5" /><output
@@ -118,6 +119,18 @@
           <footer id="receipt" role="status"></footer>
         </div>
       </section>
+      <dialog class="store" id="journal" aria-labelledby="bookTitle">
+        <header>
+          <h2 id="bookTitle">Дневник</h2>
+          <span id="bookCount"></span> <button id="closeBook" aria-label="Закрыть дневник">×</button>
+        </header>
+        <div class="tabs"><button id="notesTab">Находки</button><button id="shadowTab">Тени</button></div>
+        <div id="bookBody">
+          <div id="bookIndex"></div>
+          <article id="paper" aria-live="polite"></article>
+        </div>
+        <footer id="pocket"></footer>
+      </dialog>
       <dialog class="store" id="leaders" aria-labelledby="leaderTitle">
         <header>
           <h2 id="leaderTitle">Таблица лидеров</h2>
@@ -162,17 +175,18 @@
       </dialog>
     </main>
     <script src="./game/gear.js?v=30"></script>
-    <script src="./game/hotel.js?v=36"></script>
+    <script src="./game/hotel.js?v=37"></script>
     <script src="./game/mesh.js?v=35"></script>
     <script src="./game/shadow3.js?v=35"></script>
     <script src="./game/shadow-models.js?v=36"></script>
-    <script src="./game/creatures.js?v=36"></script>
-    <script src="./game/props.js?v=33"></script>
-    <script src="./game/view.js?v=36"></script>
-    <script src="./game/music.js?v=34"></script>
+    <script src="./game/creatures.js?v=37"></script>
+    <script src="./game/props.js?v=37"></script>
+    <script src="./game/view.js?v=37"></script>
+    <script src="./game/music.js?v=37"></script>
     <script src="./game/shop.js?v=33"></script>
     <script src="./game/leaders.js?v=29"></script>
     <script src="./game/pranks.js?v=32"></script>
-    <script src="./game/game.js?v=36"></script>
+    <script src="./game/journal.js?v=37"></script>
+    <script src="./game/game.js?v=37"></script>
   </body>
 </html>
