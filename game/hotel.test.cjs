@@ -679,3 +679,80 @@ test('Shadow 3 winds up, lunges and settles without snapping between phases', ()
   assert.ok(Math.abs(pose('rest', 0).nod - Third.pose(1, 0).nod) < 1e-8);
   assert.deepEqual(pose('dash', 0.2, true), Third.pose(10, 4, null, true));
 });
+
+const shadowModels = require('./shadow-models.js');
+const sculpted = [
+  [1, shadowModels.reaper],
+  [2, shadowModels.rook],
+  [4, shadowModels.monarch],
+  [5, shadowModels.first],
+];
+function modelPose(kind, model, clock, travel, still, detail) {
+  const vertices = [],
+    eyes = [];
+  const mesh = {
+    detail,
+    loft(rings) {
+      for (const row of rings) {
+        assert.equal(row.length, rings[0].length);
+        for (const v of row) {
+          assert.equal(v.length, 5);
+          assert.ok(v.every(Number.isFinite));
+          vertices.push(v);
+        }
+      }
+    },
+    tube(path) {
+      for (const v of path) assert.ok(v.every(Number.isFinite));
+    },
+    eye(p) {
+      eyes.push(p);
+    },
+    oval(p) {
+      assert.ok(p.every(Number.isFinite));
+    },
+  };
+  const motion = Creatures.pose(kind, travel, still);
+  const step = (offset, lift) => Creatures.foot(motion.phase + offset, motion.length, still ? 0 : lift);
+  model({ mesh, travel, ...motion, step }, { clock });
+  assert.equal(eyes.length, 2);
+  assert.ok(vertices.length > 0);
+  return vertices;
+}
+test('the four new models retain depth, painted UVs and articulated motion at both detail levels', () => {
+  for (const [kind, model] of sculpted) {
+    for (const detail of [true, false]) {
+      const a = modelPose(kind, model, 0, 0.12, false, detail);
+      const b = modelPose(kind, model, 0.71, 0.12, false, detail);
+      assert.equal(a.length, b.length);
+      assert.ok(a.some(([x, y, z], i) => Math.hypot(x - b[i][0], y - b[i][1], z - b[i][2]) > 1));
+      assert.ok(a.some(([x, y, z]) => z > 10) && a.some(([x, y, z]) => z < -10));
+      for (const [x, y, z, u, v] of a) {
+        assert.ok(Math.hypot(x, z) < 77 && y > -7 && y < 107);
+        assert.ok(
+          u >= 0 && v >= 0 && u < (kind === 5 ? 1024 : 1280) && v < (kind === 5 ? 1536 : 1280),
+          `Shadow ${kind} UV ${u}, ${v}`,
+        );
+      }
+      assert.deepEqual(
+        modelPose(kind, model, 0, 0, true, detail),
+        modelPose(kind, model, 3, 7, true, detail),
+      );
+    }
+  }
+});
+test('all five Shadows share the simulation clock and hold their pose during a freeze', () => {
+  for (const floor of [1, 26, 51, 76, 99, 100]) {
+    const { w } = setup(floor);
+    advance(w, 2);
+    const shadows = w.monsters.filter((m) => m.kind !== H.twinKind);
+    assert.ok(shadows.length > 0);
+    for (const m of shadows) assert.equal(m.hover, 0.1);
+    w.freeze = 0.5;
+    const before = structuredClone(shadows);
+    advance(w, 6);
+    assert.deepEqual(shadows, before);
+    advance(w, 6);
+    for (const m of shadows) assert.ok(m.hover > 0.1);
+  }
+});

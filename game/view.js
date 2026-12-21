@@ -147,7 +147,7 @@ function drawPortrait(canvas, id, slot = 1, monster = false) {
   drawAvatar(c, id, slot, monster, false);
   c.restore();
 }
-function illustrateRecords() {
+function illustrateRecords(bindControl) {
   const grid = document.querySelector('#creatures');
   const toggle = grid.querySelector('#motion'),
     art = grid.querySelector('#artToggle');
@@ -158,7 +158,7 @@ function illustrateRecords() {
   const models = [...grid.querySelectorAll('canvas')].map((canvas, i) => {
     const kind = Number(canvas.dataset.kind),
       c = canvas.getContext('2d');
-    let yaw = [-0.63, -0.69, 1.49, -0.39, -0.52, -0.41][i],
+    let yaw = [-1.28, -1.32, 1.49, -0.08, -0.14, -0.41][i],
       drag = null;
     canvas.setAttribute('role', 'slider');
     canvas.setAttribute('aria-label', Hotel.name(kind) + ' · поворот');
@@ -193,12 +193,12 @@ function illustrateRecords() {
         c,
         220,
         304,
-        kind === 3 ? 297 : kind === 4 ? 264 : 279,
+        kind === Hotel.twinKind ? 279 : 297,
         kind,
         yaw,
         elapsed * [0.81, 0.94, 0.88, 0.86, 1.04, 0.93][i],
         false,
-        { reveal: true, atlas: shadows, clock: elapsed },
+        { reveal: true, atlas: kind === 5 ? firstShadow : shadows, clock: elapsed },
       );
     }
     function rotate(a) {
@@ -246,15 +246,15 @@ function illustrateRecords() {
         },
         { once: true },
       );
-  art.onclick = () => {
+  bindControl(art, () => {
     drawings = !drawings;
     controls();
     repaint();
-  };
-  toggle.onclick = () => {
+  });
+  bindControl(toggle, () => {
     walking = !walking;
     controls();
-  };
+  });
   controls();
   function animate(now) {
     if (!grid.isConnected) return;
@@ -836,7 +836,7 @@ function HotelView(canvas) {
           trim: outfit?.trim,
           reveal: !!o.reveal,
           caught: o.caught,
-          atlas: shadows,
+          atlas: kind === 5 ? firstShadow : shadows,
           clock: o.hover,
           rush: o.rush,
         };
@@ -859,7 +859,7 @@ function HotelView(canvas) {
             model,
             yaw,
             o.travel || 0,
-            reduced || (!o.travel && model !== 3),
+            reduced || (!o.travel && model === Hotel.twinKind),
             style,
           );
         }

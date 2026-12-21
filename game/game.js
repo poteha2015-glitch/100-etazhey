@@ -962,7 +962,7 @@
         })
         .join('') +
       '<button id="back">Назад</button></div>';
-    if (!badges) illustrateRecords();
+    if (!badges) illustrateRecords(bindControl);
     cover.scrollTop = 0;
     $('#back').onclick = mainMenu;
   }
