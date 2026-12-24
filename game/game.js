@@ -82,6 +82,7 @@
   try {
     saved = JSON.parse(localStorage.getItem(bagSlot));
   } catch {}
+  let practiceBag = null;
   let bag = Gear.restore(saved?.bag);
   let search = Array.isArray(saved?.search?.got) ? saved.search : null;
   let previousSave = '';
@@ -102,6 +103,7 @@
     },
   });
   function storeProgress() {
+    if (practiceBag) return;
     if (started && !peer) search = Hotel.checkpoint(world);
     const value = JSON.stringify({ bag, search });
     if (previousSave === value) return;
@@ -122,6 +124,7 @@
     }
   }
   function saveFloor(n) {
+    if (practiceBag) return;
     if (peer) return;
     try {
       if (n) localStorage.setItem(saveSlot, String(n));
@@ -153,7 +156,7 @@
         if (shop.active()) shop.receipt(e.text);
         else tell('#toast', e.text + (peer && e.entry ? ' · Дневник' : ''), e.entry ? 4600 : 2800);
       }
-      if (e.award && Object.hasOwn(Hotel.achievements, e.award) && !earned.has(e.award)) {
+      if (!practiceBag && e.award && Object.hasOwn(Hotel.achievements, e.award) && !earned.has(e.award)) {
         earned.add(e.award);
         try {
           localStorage.setItem(badgeSlot, JSON.stringify([...earned]));
@@ -331,6 +334,7 @@
       loop,
       time,
       seed: world.seed,
+      night: world.night,
       below: world.below,
       story: world.story,
       openedAt: world.openedAt,
@@ -369,6 +373,7 @@
     world.openedAt = m.openedAt;
     world.slamAt = m.slamAt;
     world.story = m.story || {};
+    world.night = m.night;
     world.grid[3] = m.panelRow;
     world.loot.forEach((o, i) => {
       [o.got, o.opened] = m.searched[i];
@@ -395,7 +400,7 @@
       rememberStory();
     }
     storeProgress();
-    if (world.phase === 'next' || world.phase === 'won') leaders.save(world);
+    if (!practiceBag && (world.phase === 'next' || world.phase === 'won')) leaders.save(world);
     if (world.players[me()].caught) shop.close();
     if (world.phase === 'won') finish();
   }
@@ -440,7 +445,11 @@
         ? 'Найди часы, застывшие в 07:12.'
         : world.floor === 1 && !world.open
           ? 'Три ключа в тумбочках. Выдвини ящик, затем забери находку.'
-          : Hotel.special[world.floor]?.[1] || 'Обыщи тумбочки. Найди три ключа и дверь.',
+          : world.night.boss
+            ? ''
+            : Night.intro(world) ||
+              Hotel.special[world.floor]?.[1] ||
+              'Обыщи тумбочки. Найди три ключа и дверь.',
       4800,
     );
     shop.refresh(true);
@@ -450,7 +459,7 @@
     round++;
     const retrySearch =
       peer && world?.phase === 'retry' && world.floor === floor ? Hotel.checkpoint(world) : null;
-    const resume = !freshRun && !peer && search?.floor === floor ? search : null;
+    const resume = !practiceBag && !freshRun && !peer && search?.floor === floor ? search : null;
     // A new game discards the old route. Retries reuse it, including in a room.
     const carry = peer || (started && world?.phase === 'next');
     const run = freshRun ? null : carry ? world : resume;
@@ -630,6 +639,12 @@
   }
   function action(button) {
     if (!started || paused || journal.active()) return;
+    if (practiceBag && world.night.done) return;
+    if (button === 'use' && Hotel.actionTarget(world, world.players[me()])?.type === 'pin') {
+      resetControls();
+      NightUI.pin(world, action);
+      return;
+    }
     if (remote()) broadcast({ t: 'act', button, round });
     else {
       perform(world.players[me()], button);
@@ -662,7 +677,8 @@
   }
   function update(t, dt) {
     if (!started || paused) return;
-    const viewing = journal.active() || shop.active() || leaders.active() || !$('#options').hidden;
+    const viewing =
+      NightUI.keypad.open || journal.active() || shop.active() || leaders.active() || !$('#options').hidden;
     if (!peer && viewing) return;
     const local = viewing ? { x: 0, y: 0, angle, pitch } : input(dt);
     const due = t - netTick >= 50;
@@ -681,7 +697,15 @@
       notify(events);
       if (host) broadcast({ t: 'events', round, events });
     }
-    if (world.phase === 'next' || world.phase === 'won') leaders.save(world);
+    if (!practiceBag && (world.phase === 'next' || world.phase === 'won')) leaders.save(world);
+    if (practiceBag && world.night.done && world.time - world.night.boss.hit > 0.85) {
+      endScreen(
+        'Победа!',
+        Night.bossList[world.night.boss.id].name + ' повержен. Это была тренировка.',
+        world.floor,
+      );
+      return;
+    }
     if (world.phase === 'next') {
       // Guests need the completed floor's time before receiving the new map.
       if (host) broadcast(snapshot());
@@ -691,7 +715,15 @@
     if (host && (due || world.phase === 'won')) broadcast(snapshot());
     if (world.phase === 'won') finish();
     if (world.phase === 'lost')
-      endScreen('Тебя нашли', 'Тебя настиг монстр «' + world.killer + '».', world.floor);
+      endScreen(
+        world.killer === 'Обвал' ? 'Коридор рухнул' : 'Тебя нашли',
+        world.killer === 'Обвал'
+          ? 'Держись просвета между завалами.'
+          : world.night.boss
+            ? Night.bossList[world.night.boss.id].tip
+            : 'Тебя настиг монстр «' + world.killer + '».',
+        world.floor,
+      );
     if (world.phase === 'retry') {
       if (!retryAt) retryAt = t + 3000;
       if (t >= retryAt) startFloor(world.floor);
@@ -699,6 +731,7 @@
   }
   function guide(p) {
     const target = Hotel.activeKeys(world);
+    if (world.night.mode !== 'keys') target.push(Night.next(world, p));
     if (!target.length) target.push(Hotel.count(world) === 3 ? world.door : { x: 16.5, y: 5.5 });
     const paths = target
       .map((o) => ({ o, path: Hotel.route(world, p, o) }))
@@ -707,9 +740,10 @@
       step = path[0] || o;
     const a = Math.atan2(step.y - p.y, step.x - p.x) - angle;
     const dir = ['вперёд', 'вправо', 'назад', 'влево'][((Math.round((a * 2) / Math.PI) % 4) + 4) % 4];
-    const label =
-      Hotel.count(world) === 3
-        ? 'Выход'
+    const label = Hotel.unlocked(world)
+      ? 'Выход'
+      : world.night.mode !== 'keys'
+        ? 'Цель'
         : world.floor === 13 && !Hotel.activeKeys(world).length
           ? 'Новый круг'
           : 'Тумбочка с ключом';
@@ -739,7 +773,13 @@
     leaders.refresh();
     set('#myNick', p.nick || '');
     set('#floor', world.below ? 'ЭТАЖ −1' : 'ЭТАЖ ' + String(n).padStart(3, '0'));
-    const title = Hotel.special[n]?.[0] || Hotel.name(world.monsters[0].kind);
+    const a = world.night;
+    const title = a.boss
+      ? practiceBag
+        ? 'Тренировка'
+        : 'Арена'
+      : Hotel.special[n]?.[0] || Night.rooms[a.room] || Hotel.name(world.monsters[0]?.kind);
+    const counter = NightUI.update(world, p);
     set(
       '#theme',
       world.below
@@ -760,7 +800,11 @@
       }
     set(
       '#keys',
-      world.below ? (world.story.brass ? 'Ключ VII' : '07:12') : 'Ключи ' + Hotel.count(world) + '/3',
+      world.below
+        ? world.story.brass
+          ? 'Ключ VII'
+          : '07:12'
+        : counter || (a.mode === 'keys' ? 'Ключи ' + Hotel.count(world) + '/3' : '—'),
     );
     set('#charge', Math.ceil(p.charge) + '%');
     $('#lamp').setAttribute('aria-pressed', String(p.lamp));
@@ -855,19 +899,21 @@
             ? world.story.brass
               ? 'Выход у лестницы с табличкой «1»'
               : 'Найди часы 07:12 · Выход у лестницы'
-            : world.time < 7
-              ? touchScreen.matches
-                ? 'Слева ходи · справа смотри в любую сторону'
-                : 'WASD · обзор мышью или ← ↑ ↓ → · R выровнять · F фонарь'
-              : Hotel.activeKeys(world).length &&
-                  world.time - world.lastKeyTime >= 25 &&
-                  world.time - world.lastKeyTime < 31
-                ? 'Ищи золотой отблеск на тумбочках'
-                : !p.lamp && n === 66
-                  ? touchScreen.matches
-                    ? 'Нажми на значок фонаря'
-                    : 'Включи фонарь · F'
-                  : '',
+            : world.night.boss || world.night.mode === 'chase'
+              ? ''
+              : world.time < 7
+                ? touchScreen.matches
+                  ? 'Слева ходи · справа смотри в любую сторону'
+                  : 'WASD · обзор мышью или ← ↑ ↓ → · R выровнять · F фонарь'
+                : Hotel.activeKeys(world).length &&
+                    world.time - world.lastKeyTime >= 25 &&
+                    world.time - world.lastKeyTime < 31
+                  ? 'Ищи золотой отблеск на тумбочках'
+                  : !p.lamp && n === 66
+                    ? touchScreen.matches
+                      ? 'Нажми на значок фонаря'
+                      : 'Включи фонарь · F'
+                    : '',
     );
   }
   function panel() {
@@ -907,7 +953,7 @@
     quietStep = !quietStep;
   });
   window.addEventListener('keydown', (e) => {
-    if (prankPanel.active() || e.isComposing) return;
+    if (NightUI.keypad.open || prankPanel.active() || e.isComposing) return;
     if (journal.active()) {
       if (!e.repeat && (e.code === 'KeyJ' || e.code === 'KeyE')) journal.close();
       return;
@@ -1002,6 +1048,7 @@
   for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
     canvas.addEventListener(event, (e) => touches.delete(e.pointerId));
   function endScreen(title, text, retry) {
+    NightUI.keypad.close();
     journal.close();
     shop.close();
     leaders.close();
@@ -1023,6 +1070,10 @@
     $('#leadersMenu').onclick = openLeaders;
     if (retry) $('#retry').onclick = () => startFloor(retry);
     $('#back').onclick = mainMenu;
+    if (practiceBag) {
+      $('#leadersMenu').textContent = 'Выбор босса';
+      $('#leadersMenu').onclick = bossMenu;
+    }
   }
   function finish() {
     saveFloor(0);
@@ -1051,7 +1102,7 @@
     'Слышит шаги за стеной. Пройди мимо тихо.',
     'Перед рывком замирает. Сверни за угол или крадись. После рывка у тебя две секунды на побег.',
     'Ищи настоящую дверь с номером этажа.',
-    'Источник повторений. Собери три ключа.',
+    'Источник повторений. На сотом этаже тебя ждёт Хозяин отеля.',
     'Копирует ник, номер и скин друга. В одиночку встречается на 41-м и 99-м этажах. Направь на него луч фонаря, чтобы остановить.',
   ];
   const journal = createJournal(lore);
@@ -1099,7 +1150,29 @@
     cover.scrollTop = 0;
     $('#back').onclick = mainMenu;
   }
+  function leavePractice() {
+    if (practiceBag) {
+      bag = practiceBag;
+      practiceBag = null;
+      shop.refresh(true);
+    }
+  }
+  function bossMenu() {
+    leavePractice();
+    NightUI.menu(
+      cover,
+      (n) => {
+        practiceBag = bag;
+        bag = Gear.restore({ skin: bag.skin, owned: bag.owned });
+        startFloor(n, true);
+        if (!document.fullscreenElement) game.requestFullscreen?.().catch(() => {});
+      },
+      mainMenu,
+    );
+  }
   function mainMenu() {
+    NightUI.keypad.close();
+    leavePractice();
     prankPanel.reset();
     journal.close();
     started = false;
@@ -1117,6 +1190,7 @@
   <label class="nickname">Ник<input id="nickname" autocomplete="off" spellcheck="false" maxlength="16" placeholder="Придумай ник" /></label>
   <button class="primary" id="start">Новая игра</button>
   <button id="continueGame">Продолжить</button>
+  <button id="bossMenu">Битвы с боссами · Тренировка</button>
   <button class="half" id="createMenu">Создать комнату</button>
   <button class="half" id="joinMenu">Присоединиться</button>
   <button class="half" id="shopMenu">Магазин</button>
@@ -1158,6 +1232,7 @@
     };
     $('#continueGame').onclick = () => solo(checkpoint);
     $('#journalMenu').onclick = () => openJournal();
+    $('#bossMenu').onclick = bossMenu;
     $('#best').onclick = () => records(false);
     $('#badges').onclick = () => records(true);
     $('#createMenu').onclick = () => roomMenu(true);

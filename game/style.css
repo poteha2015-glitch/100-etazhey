@@ -1568,3 +1568,165 @@ dialog.store::backdrop {
   height: 44px;
   flex-shrink: 0;
 }
+
+/* Hotel trials */
+#bossMenu {
+  color: #ffdd9e;
+  background: linear-gradient(110deg, #44221bde, #1d100f, #44221bde);
+  border-color: #bf8855;
+}
+#bossGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(158px, 44%), 1fr));
+  width: min(950px, 100%);
+  gap: 10px;
+  margin: 3px auto 16px;
+}
+#bossGrid button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 0 10px 14px;
+  background: radial-gradient(ellipse at 50% 30%, #42312d66, #130e0dee 63%);
+  border: 1px solid #87684b85;
+  overflow: hidden;
+}
+#bossGrid button:is(:hover, :focus-visible) {
+  border-color: var(--aura);
+  background-color: #48342e;
+}
+#bossGrid canvas {
+  width: 125%;
+  max-width: 240px;
+  pointer-events: none;
+}
+#bossGrid small {
+  color: var(--aura);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+}
+#bossGrid b {
+  font:
+    bold clamp(15px, 2.7vw, 18px) Georgia,
+    serif;
+  color: #fff2d6;
+  margin: 4px 0;
+}
+#bossGrid span {
+  font-size: 12px;
+  line-height: 1.35;
+  color: #cebfad;
+}
+#cover:has(#bossGrid) #back {
+  min-width: 170px;
+}
+#messages #orders[hidden],
+#bossLife[hidden] {
+  display: none;
+}
+#messages #orders:not([hidden]) {
+  --tint: #ffdc94;
+  position: relative;
+  border: 1px solid #cca26991;
+  min-width: min(275px, 95%);
+  background: linear-gradient(100deg, #19100eed, #211819f5, #19100eed);
+  box-shadow: 0 4px 16px #10070778;
+  padding: 6px 14px 8px;
+  color: var(--tint);
+  overflow: hidden;
+}
+#messages #orders[data-tone='red'] {
+  --tint: #ffad98;
+  border-color: #c25e42;
+}
+#messages #orders[data-tone='blue'] {
+  --tint: #9ff4f0;
+  border-color: #60b6b0;
+}
+#orderTitle:not(:empty) {
+  display: block;
+  font:
+    bold 16px Georgia,
+    serif;
+  letter-spacing: 0.03em;
+  color: #ffefcc;
+}
+#orderHint {
+  display: block;
+  font-weight: 650;
+}
+#bossLife {
+  display: flex;
+  gap: 4px;
+  margin: 6px 0;
+}
+#bossLife i {
+  height: 5px;
+  flex: 1;
+  background: linear-gradient(#ffbd84, #da593b);
+  box-shadow: 0 0 7px #db5e38a8;
+}
+#bossLife i.spent {
+  background: #564540;
+  box-shadow: none;
+}
+#timerBar {
+  height: 3px;
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: var(--tint);
+  transform-origin: left;
+}
+#keypad {
+  color: #ffdc94;
+  background: #211817;
+  border: 1px solid #ae8460;
+  padding: 16px;
+  border-radius: 8px;
+  text-align: center;
+  max-height: 92dvh;
+}
+#keypad::backdrop {
+  background: #050304ab;
+}
+#dialPad {
+  display: grid;
+  grid-template-columns: repeat(3, 60px);
+  gap: 6px;
+}
+#dialPad button {
+  min-height: 44px;
+  font-size: 19px;
+}
+#dialValue {
+  display: block;
+  border: 1px solid #786d50;
+  margin: 6px auto 10px;
+  font: 26px monospace;
+  letter-spacing: 0.3em;
+  padding: 4px 0;
+  background: #110d0b;
+}
+@media (max-height: 500px) {
+  #messages #orders:not([hidden]) {
+    padding: 3px 10px 6px;
+  }
+  #orderTitle:not(:empty) {
+    font-size: 14px;
+  }
+  #bossLife {
+    margin: 4px 0;
+  }
+  #messages:has(#orders:not([hidden])) #effects {
+    display: none;
+  }
+  #keypad {
+    padding: 8px;
+  }
+  #dialPad {
+    gap: 3px;
+  }
+}

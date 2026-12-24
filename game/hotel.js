@@ -1,5 +1,6 @@
 // Shared simulation. In a room, only the host advances time and resolves actions.
 const Hotel = (() => {
+  const shifts = typeof module === 'undefined' ? Night : require('./night.js');
   const gear = typeof module === 'undefined' ? Gear : require('./gear.js');
   // Pick doors independently on each side of the sixteen rooms. Every
   // room stays connected to each neighbour, even before a secret is opened.
@@ -180,18 +181,42 @@ const Hotel = (() => {
   function create(floor, coop = false, seed = Math.floor(Math.random() * 4294967296), story = {}) {
     const random = randomFor(seed, floor);
     const home = floor === 7 || floor === 27;
-    const rows = layouts[floor] || hotelPlan(random);
+    const rows = shifts.plan(floor, random) || layouts[floor] || hotelPlan(random);
+    // Shared rooms open into one another in public wings, unlike the small suites.
+    if (
+      !layouts[floor] &&
+      ['restaurant', 'pool', 'clinic'].includes(shifts.zone(floor)) &&
+      !['boss', 'chase'].includes(shifts.mode(floor))
+    ) {
+      rows[2] = rows[2].slice(0, 4) + '.' + rows[2].slice(5);
+      for (const row of [4, 8, 12]) {
+        const blocks = rows[row].split('');
+        for (const x of [1, 2, 3, 9, 10, 11]) blocks[x] = '.';
+        rows[row] = blocks.join('');
+      }
+    }
     const [left, right] =
-      { 1: [5, 12], 7: [3, 9], 27: [3, 9], 13: [3, 7], 25: [2, 12], 41: [3, 11], 66: [3, 7], 99: [6, 13] }[
-        floor
-      ] ||
-      [
-        [3, 7],
-        [9, 14],
-        [6, 11],
-        [2, 11],
-        [6, 13],
-      ][(floor - 1) % 5];
+      shifts.mode(floor) === 'chase'
+        ? [2, 5]
+        : shifts.mode(floor) === 'boss'
+          ? [3, 11]
+          : {
+              1: [5, 12],
+              7: [3, 9],
+              27: [3, 9],
+              13: [3, 7],
+              25: [2, 12],
+              41: [3, 11],
+              66: [3, 7],
+              99: [6, 13],
+            }[floor] ||
+            [
+              [3, 7],
+              [9, 14],
+              [6, 11],
+              [2, 11],
+              [6, 13],
+            ][(floor - 1) % 5];
     const width = rows[0].length;
     const passage = ('#'.repeat(left) + '.'.repeat(right - left + 1)).padEnd(width, '#');
     const grid = ['#'.repeat(width), passage, passage, ...rows];
@@ -464,9 +489,32 @@ const Hotel = (() => {
     }
     if (floor === 41 || floor === 99) addTwin(w);
     w.freeze = 0;
+    if (shifts.zone(floor) && !['boss', 'chase'].includes(shifts.mode(floor))) {
+      w.props.push({ x: 3.25, y: 5.82, type: 'scene' });
+    }
+    shifts.prepare(w);
     buildMemories(w);
     w.lastKeyTime = 0;
     furnish(w, random);
+    shifts.create(w, random);
+    if (w.night.room && !shifts.special(w)) {
+      for (const o of w.props) if (o.type === 'desk' || o.type === 'tv') o.type = 'scene';
+      for (const [x, y] of [
+        [6.5, 5.5],
+        [10.5, 6.5],
+        [2.5, 9.5],
+        [10.5, 13.5],
+        [14.5, 17.5],
+      ]) {
+        if (
+          !wall(w, x, y) &&
+          [...w.props, ...w.closets, ...spots(w), ...w.night.devices].every(
+            (v) => distance(v, { x, y }) > 1.65,
+          )
+        )
+          w.props.push({ x, y, type: 'scene' });
+      }
+    }
     return w;
   }
   // Mount every searchable piece against a wall, with a walkable approach.
@@ -486,7 +534,10 @@ const Hotel = (() => {
   function furnish(w, random) {
     const hall = w.floor === 13;
     const occupied = [w.door, w.spawn, ...w.panels, ...w.closets, ...w.monsters, ...w.props];
-    const sites = availableWalls(w).filter((v) => occupied.every((o) => distance(v, o) > 0.8));
+    if (w.floor === 1) occupied.push({ x: 3.76, y: 4.23 });
+    const sites = availableWalls(w).filter(
+      (v) => !(w.floor === 1 && v.x < 5 && v.y < 5.4) && occupied.every((o) => distance(v, o) > 0.8),
+    );
     // Keep the hiding place, story props and exit easy to use, even on touch screens.
     const avoid = [...w.panels, ...w.closets, w.door, ...w.props.filter((o) => o.memory)];
     const reserved = [];
@@ -495,9 +546,13 @@ const Hotel = (() => {
         least = Infinity;
       for (const v of sites) {
         if (reserved.some((o) => distance(o, v) < 0.9)) continue;
-        const approach = { x: v.x + v.dx * 1.12, y: v.y + v.dy * 1.12 };
+        const approach = { x: v.x + v.dx * 1.14, y: v.y + v.dy * 1.14 };
         const risk = avoid.some((o) => distance(v, o) < 1.53) ? 5 : 0;
-        const blocked = [...occupied, ...reserved].some((o) => distance(approach, o) < 0.69) ? 3 : 0;
+        const blocked =
+          [...occupied, ...reserved].some((o) => distance(approach, o) < 0.69) ||
+          reserved.some((o) => distance(v, { x: o.x + 1.14 * o.dx, y: o.y + 1.14 * o.dy }) < 0.69)
+            ? 8
+            : 0;
         const crowded = reserved.some((o) => distance(v, o) < 1.45) ? 2 : 0;
         const cost = distance(v, anchor) + risk + blocked + crowded + random(100) * 0.006;
         if (cost < least) {
@@ -523,25 +578,35 @@ const Hotel = (() => {
         ? { ...o, y: 1.24, dx: 0, dy: 1, item: 'battery', drawer: false, got: false, opened: null }
         : place(o, 'battery', i % 2 === 1),
     );
-    const anchors = hall
-      ? [
-          [2, 3],
-          [14, 1],
-          [11, 1],
-          [15, 3],
-          [5, 1],
-          [9, 3],
-        ]
-      : [
-          [3, 1],
-          [7, 4],
-          [2, 9],
-          [layouts[w.floor] ? 13 : 23, layouts[w.floor] ? 13 : 4],
-          [4, 2],
-          [11, 8],
-        ];
+    const anchors =
+      w.night.mode === 'chase'
+        ? [
+            [3, 3],
+            [9, 1],
+            [11, 3],
+            [15, 1],
+            [16, 3],
+            [21, 1],
+          ]
+        : hall
+          ? [
+              [2, 3],
+              [14, 1],
+              [11, 1],
+              [15, 3],
+              [5, 1],
+              [9, 3],
+            ]
+          : [
+              [3, 1],
+              [7, 4],
+              [2, 9],
+              [layouts[w.floor] ? 13 : 23, layouts[w.floor] ? 13 : 4],
+              [4, 2],
+              [11, 8],
+            ];
     w.loot = points(anchors).map((o, i) => place(o, 'coin', i === 0 || i >= 4, i >= 4 ? 6 : 3));
-    if (!hall) w.empty = place(cell([6 + random(7), 6 + random(4)]), 'empty', true);
+    if (!hall && !shifts.special(w)) w.empty = place(cell([6 + random(7), 6 + random(4)]), 'empty', true);
   }
   function spots(w) {
     const keys = w.floor === 13 ? w.keys.filter((k, i) => i <= w.loop) : w.keys;
@@ -669,6 +734,7 @@ const Hotel = (() => {
       keys: w.keys.map((k) => !retry && k.got),
       loop: retry ? 0 : w.loop,
       elapsed: retry ? 0 : w.time,
+      night: shifts.save(w, retry),
       lastKeyTime: retry ? 0 : w.lastKeyTime,
     };
   }
@@ -689,6 +755,7 @@ const Hotel = (() => {
       if (o.drawer && (o.got || state.searched?.[i] === true)) o.opened = -1;
     });
     if (w.empty && state.empty) Object.assign(w.empty, { got: true, opened: -1 });
+    shifts.restore(w, state.night);
     if (state.open) {
       uncover(w);
       w.openedAt = -1;
@@ -832,13 +899,17 @@ const Hotel = (() => {
       charge: 100,
       lamp: w.floor === 66,
       shield: 3,
+      hearts: 3,
       caught: false,
       hidden: false,
       sneak: false,
       moving: false,
       travel: 0,
     };
-    if (actors(w).length === 2 && !w.monsters.some((m) => m.kind === twinKind)) addTwin(w);
+    if (w.night.mode === 'chase' && w.night.started) Object.assign(w.players[id], at(actors(w)[0]));
+    if (w.night.mode === 'power') w.players[id].lamp = true;
+    if (!shifts.special(w) && actors(w).length === 2 && !w.monsters.some((m) => m.kind === twinKind))
+      addTwin(w);
   }
   function leave(w, id) {
     delete w.players[id];
@@ -848,6 +919,9 @@ const Hotel = (() => {
   function activeKeys(w) {
     return w.keys.filter((k, i) => !k.got && (w.floor !== 13 || i === w.loop));
   }
+  function unlocked(w) {
+    return w.night.mode === 'keys' ? count(w) === 3 : w.night.done;
+  }
   function actionTarget(w, p) {
     if (!p || p.caught || w.phase !== 'playing') return null;
     if (p.hidden) return { type: 'exit', label: 'Выйти из шкафа' };
@@ -856,6 +930,14 @@ const Hotel = (() => {
     const memory = memoryTarget(w, p);
     if (w.below) return memory || null;
     const find = searchTarget(w, p);
+    const device = shifts.target(w, p, near);
+    if (
+      device &&
+      (!find ||
+        distance(p, device.spot) < 0.53 ||
+        (distance(p, find.spot) > 0.6 && aimedAt(p, device.spot, 0.8) && !aimedAt(p, find.spot, 0.95)))
+    )
+      return device;
     if (
       memory &&
       (!find ||
@@ -881,12 +963,16 @@ const Hotel = (() => {
               crack: 'Разобрать кладку',
             }[panel.cover],
           };
-        if (facing || (!find && !w.closets.some((o) => near(w, p, o, 1.32))))
+        if (facing || (w.night.mode !== 'chase' && !find && !w.closets.some((o) => near(w, p, o, 1.32))))
           return { type: 'mark', label: 'Направь луч на домик' };
       }
     }
     if (find && !near(w, p, w.door, 0.6) && !w.closets.some((o) => near(w, p, o, 0.6))) return find;
-    if (near(w, p, w.door, 1.6)) return { type: 'door', label: 'Открыть дверь' };
+    if (near(w, p, w.door, 1.6)) {
+      if (w.night.mode === 'code' && w.night.heard && !w.night.done)
+        return { type: 'pin', label: 'Набрать код' };
+      return { type: 'door', label: w.night.mode === 'lift' ? 'Войти в лифт' : 'Открыть дверь' };
+    }
     if (w.closets.some((o) => near(w, p, o, 1.32))) return { type: 'hide', label: 'Спрятаться' };
     return null;
   }
@@ -942,9 +1028,12 @@ const Hotel = (() => {
       p.lamp = !p.lamp;
       return;
     }
+    if (/^pin:[0-9]{3}$/.test(button)) return shifts.enter(w, p, button.slice(4), near);
     if (button !== 'use') return;
     const target = actionTarget(w, p);
     switch (target?.type) {
+      case 'device':
+        return shifts.use(w, p, target.spot);
       case 'memory':
         return memoryAction(w, p, target.memory);
       case 'drawer':
@@ -961,6 +1050,7 @@ const Hotel = (() => {
       case 'rescue':
         p.stats.rescues++;
         target.friend.caught = false;
+        target.friend.hearts = 2;
         target.friend.shield = p.shield = 4;
         event(w, label(p) + ' выручает ' + label(target.friend) + '!');
         event(w, null, p, 'rescue');
@@ -978,7 +1068,10 @@ const Hotel = (() => {
         event(w, null, p, 'secret');
         return;
       case 'door':
-        if (count(w) < 3) return event(w, 'Найдено ключей ' + count(w) + ' из 3.', p);
+        if (!unlocked(w) && w.night.mode !== 'keys')
+          return event(w, shifts.intro(w) || 'Сначала победи босса.', p);
+        if (count(w) < 3 && w.night.mode === 'keys')
+          return event(w, 'Найдено ключей ' + count(w) + ' из 3.', p);
         if (actors(w).some((o) => o.caught)) return event(w, 'Сначала спаси друзей.', p);
         if (achievements[w.floor]) event(w, null, null, String(w.floor));
         w.phase = w.floor === 100 ? 'won' : 'next';
@@ -1007,6 +1100,10 @@ const Hotel = (() => {
       const step =
         ((p.sneak && !p.silence ? 1.15 : 2.5) * (p.speed ? 1.65 : 1) * dt) / Math.max(1, Math.hypot(x, y));
       const can = (a, b) =>
+        (!w.night.boss ||
+          w.night.done ||
+          distance({ x: a, y: b }, w.night.boss) > 1.25 ||
+          distance({ x: a, y: b }, w.night.boss) > distance(p, w.night.boss)) &&
         [-0.12, 0.12].every((dx) => [-0.12, 0.12].every((dy) => !wall(w, a + dx, b + dy)));
       const oldX = p.x,
         oldY = p.y;
@@ -1180,6 +1277,21 @@ const Hotel = (() => {
       }
       if (m.reveal > 2) return;
     }
+    if (!twin && w.night.gaze) {
+      let watched = false;
+      for (const p of players) {
+        const close = living.includes(p) && distance(p, m) < 6.5 && linesClear(w, m, p);
+        const seen = close && shifts.facing(p, m) > 0.88;
+        if (seen) watched = true;
+        const danger = close && !p.shield && (w.night.gaze === 'turn' ? seen : !seen);
+        p.stare = danger ? (p.stare || 0) + dt : 0;
+        if (p.stare > 2.65) {
+          p.stare = 0;
+          shifts.fail(w, p, name(m.kind));
+        }
+      }
+      if ((w.night.gaze === 'watch' && watched) || w.phase === 'lost') return;
+    }
     const victim = living.find((p) => {
       if (p.sneak || p.shield > 0) return false;
       const d = distance(m, p);
@@ -1252,6 +1364,7 @@ const Hotel = (() => {
         w.spawn,
         w.door,
         ...w.keys,
+        ...w.night.devices,
         ...w.closets,
         ...w.loot,
         ...w.batteries,
@@ -1282,7 +1395,9 @@ const Hotel = (() => {
       updateLampAndShield(w, p, dt);
     }
     if (w.below) return;
-    anomaliesTick(w);
+    shifts.tick(w, dt, linesClear);
+    if (w.phase !== 'playing') return;
+    if (!shifts.special(w)) anomaliesTick(w);
     for (const m of w.monsters) {
       if (!w.freeze) hunt(w, m, dt);
       if (w.phase === 'lost') return;
@@ -1305,6 +1420,7 @@ const Hotel = (() => {
     distance,
     route,
     linesClear,
+    unlocked,
     activeKeys,
     spots,
     glows,

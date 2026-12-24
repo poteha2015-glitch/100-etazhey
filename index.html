@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#100e0e" />
     <title>100 этажей — Не оглядывайся</title>
-    <link rel="stylesheet" href="./game/style.css?v=38" />
+    <link rel="stylesheet" href="./game/style.css?v=39" />
     <script async src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
   </head>
   <body>
@@ -38,6 +38,11 @@
           </div>
         </header>
         <div id="messages">
+          <div id="orders" hidden>
+            <b id="orderTitle"></b>
+            <div id="bossLife" hidden></div>
+            <span id="orderHint"></span><i id="timerBar"></i>
+          </div>
           <div id="rush" role="alert"></div>
           <div id="effects"></div>
           <div id="route"></div>
@@ -176,20 +181,28 @@
         <div id="prankGrid"></div>
         <footer id="prankHint" role="status">Розыгрыш длится 4 секунды.</footer>
       </dialog>
+      <dialog id="keypad" aria-label="Замок двери">
+        <div id="dialHint"></div>
+        <output id="dialValue"></output>
+        <div id="dialPad"></div>
+      </dialog>
     </main>
     <script src="./game/gear.js?v=30"></script>
-    <script src="./game/hotel.js?v=38"></script>
+    <script src="./game/night.js?v=39"></script>
+    <script src="./game/hotel.js?v=39"></script>
     <script src="./game/mesh.js?v=35"></script>
     <script src="./game/shadow3.js?v=35"></script>
     <script src="./game/shadow-models.js?v=36"></script>
     <script src="./game/creatures.js?v=37"></script>
-    <script src="./game/props.js?v=38"></script>
-    <script src="./game/view.js?v=38"></script>
-    <script src="./game/music.js?v=38"></script>
+    <script src="./game/props.js?v=39"></script>
+    <script src="./game/bosses.js?v=39"></script>
+    <script src="./game/view.js?v=39"></script>
+    <script src="./game/music.js?v=39"></script>
     <script src="./game/shop.js?v=38"></script>
     <script src="./game/leaders.js?v=29"></script>
     <script src="./game/pranks.js?v=32"></script>
     <script src="./game/journal.js?v=38"></script>
-    <script src="./game/game.js?v=38"></script>
+    <script src="./game/night-ui.js?v=39"></script>
+    <script src="./game/game.js?v=39"></script>
   </body>
 </html>
