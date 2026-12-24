@@ -155,6 +155,35 @@ const Props = (() => {
       draw({ c, wood, inset, rect, knob, gradient, plate, w, h });
       atlas[id] = canvas;
     }
+    for (const id of ['1', '2', '3', 'А', 'Б', '✓', '☎', '◈', 'ЛИФТ'])
+      paint('unit' + id, 200, 246, ({ c, rect, knob, gradient, plate }) => {
+        const ok = id === '✓',
+          phone = id === '☎';
+        rect(gradient(0, 0, 180, 210, '#a39072', '#382721', '#544440', '#171217'), 0, 0, 200, 246);
+        rect('#110f10', 8, 8, 184, 230);
+        rect(plate, 16, 15, 168, 4);
+        for (const x of [18, 182]) for (const y of [26, 223]) knob(x, y, 5);
+        const color = ok ? '#73ffd3' : phone ? '#ff8b67' : '#ffce69';
+        c.shadowColor = color;
+        c.shadowBlur = 15;
+        c.fillStyle = color;
+        c.font = 'bold ' + (id === 'ЛИФТ' ? 48 : phone ? 108 : 94) + 'px Georgia';
+        c.fillText(id, 100, 91);
+        rect(color, 53, 153, 94, 5);
+        c.shadowBlur = 0;
+        for (let j = 0; j < 7; j++) rect('#605652', 41 + 18 * j, 185, 8, 26);
+      });
+    for (const [id, color] of [
+      ['linen', '#b2aea2'],
+      ['wine', '#7c1923'],
+      ['steel', '#56626a'],
+      ['mould', '#503737'],
+    ])
+      paint(id, 150, 110, ({ rect }) => {
+        rect(color, 0, 0, 150, 110);
+        for (let i = 0; i < 70; i++)
+          rect(i % 2 ? '#0002' : '#fff1', rand() * 150, rand() * 110, 2 + rand() * 12, rand() * 4);
+      });
     paint('grain', 152, 440, ({ wood, rect }) => {
       wood();
       rect('#0c050977', 0, 0, 152, 440);
@@ -397,6 +426,9 @@ const Props = (() => {
   }
 
   const furniture = new Set([
+    'phone',
+    'switch',
+    'scene',
     'door',
     'entry',
     'stairs',
@@ -446,7 +478,7 @@ const Props = (() => {
         ay = y - Math.floor(y) - 0.5;
       let nx = -1,
         ny = 0;
-      if (o.item) {
+      if (o.item || type === 'switch' || type === 'phone') {
         nx = o.dx;
         ny = o.dy;
       } else if (type === 'wardrobe') {
@@ -558,9 +590,10 @@ const Props = (() => {
           b = point(u + width / 2, v + length / 2);
         const c = point(u + width / 2, v - length / 2),
           d = point(u - width / 2, v - length / 2);
-        face(b, c, bottom, height, 'grain');
-        face(d, a, bottom, height, 'grain');
-        face(c, d, bottom, height, both ? id : 'grain');
+        const side = ['linen', 'steel', 'mould', 'wine'].includes(id) ? id : 'grain';
+        face(b, c, bottom, height, side);
+        face(d, a, bottom, height, side);
+        face(c, d, bottom, height, both ? id : side);
         face(a, b, bottom, height, id);
         if (bottom + height < 0.825) {
           lid([a, b, c, d], bottom + height, color);
@@ -710,7 +743,7 @@ const Props = (() => {
               : 0.96
             : type === 'stairs'
               ? 0
-              : openness(Hotel.count(world) === 3);
+              : openness(Hotel.unlocked(world));
         const leaf = o.memory === 'up' ? 'up' : type;
         box(0, -0.085, 0.89, 0.16, 0, 1.58, 'frame');
         if (open) face(point(-0.38, 0), point(0.38, 0), 0, 1.49, 'beyond');
@@ -723,6 +756,77 @@ const Props = (() => {
         face(edge, edgeBack, 0, 1.49, 'grain');
         face(hinge, edge, 0, 1.49, leaf);
         face(edge, hinge, 0, 1.49, leaf);
+        if (type === 'door' && !open && world.night?.mode === 'code')
+          box(0.21, 0.086, 0.25, 0.075, 0.53, 0.32, 'unit◈');
+        if (type === 'door' && !open && world.night?.mode === 'lift')
+          box(0, 0.086, 0.59, 0.075, 0.84, 0.42, 'unitЛИФТ');
+      } else if (type === 'switch' || type === 'phone') {
+        const on = Night.active(world, o.i),
+          phone = type === 'phone';
+        const id = on
+          ? '✓'
+          : phone
+            ? '☎'
+            : world.night.mode === 'lift'
+              ? o.i
+                ? 'Б'
+                : 'А'
+              : String(o.i + 1);
+        const ring = !on && phone && world.night.fx?.kind === 'ring';
+        const move = ring ? 0.018 * Math.sin(t * 35) : 0;
+        box(0, -0.05, phone ? 0.31 : 0.48, 0.21, 0.03, 0.64, 'steel');
+        box(0, 0, phone ? 0.43 : 0.62, 0.34, 0.54, phone ? 0.56 : 0.73, 'unit' + id, '#63544a', true);
+        if (phone) {
+          box(move, 0.221, 0.39, 0.12, 0.58, 0.062, 'wine', '#ac3030', true);
+          for (const j of [-1, 1])
+            box(j * 0.155 + move, 0.22, 0.105, 0.15, 0.55, 0.15, 'wine', '#ba322b', true);
+        } else {
+          box(0, 0.22, 0.092, 0.13, on ? 0.56 : 0.7, 0.17, 'steel');
+          box(
+            0,
+            0.32,
+            0.37,
+            0.11,
+            on ? 0.54 : 0.81,
+            0.086,
+            on ? 'steel' : 'wine',
+            on ? '#46c798' : '#c5342b',
+            true,
+          );
+        }
+        if (!on) sparkle(0.17, phone ? 1.12 : 1.28, true);
+      } else if (type === 'scene') {
+        const room = world.night.room;
+        if (room === 'restaurant') {
+          box(0, 0, 0.22, 0.2, 0, 0.5, 'grain');
+          box(0, 0, 0.94, 0.55, 0.44, 0.17, 'wine', '#9d3640');
+          for (const u of [-0.26, 0.26]) box(u, 0.075, 0.21, 0.19, 0.61, 0.03, 'linen', '#efe1be');
+          box(0, 0, 0.071, 0.07, 0.61, 0.29, 'linen', '#ffffbc');
+          sparkle(0, 0.93, true);
+        } else if (room === 'clinic' || room === 'suite') {
+          const hospital = room === 'clinic';
+          for (const u of [-0.55, 0.55])
+            box(u, 0, 0.06, 0.65, 0, hospital ? 0.58 : 0.76, hospital ? 'steel' : 'grain');
+          box(0, 0, 1.16, 0.61, 0.21, 0.18, 'linen', '#bcaf98');
+          box(-0.41, 0, 0.24, 0.52, 0.39, 0.09, 'linen', '#ede9d3');
+          box(
+            0.15,
+            0,
+            0.73,
+            0.63,
+            0.36,
+            0.065,
+            hospital ? 'steel' : 'mould',
+            hospital ? '#577e81' : '#55413e',
+          );
+          if (hospital) for (const h of [0.47, 0.56]) box(0, 0.32, 1.12, 0.025, h, 0.023, 'steel');
+        } else if (room === 'pool') {
+          for (const u of [-0.36, 0.36]) box(u, 0, 0.048, 0.048, 0, 0.76, 'steel');
+          for (let j = 0; j < 4; j++) box(0, 0, 0.72, 0.061, 0.14 + j * 0.18, 0.043, 'steel', '#ced7d6');
+        } else {
+          for (const u of [-0.3, 0.3])
+            for (let i = 0; i < 3; i++) box(u, 0, 0.49, 0.41, 0.03 + i * 0.36, 0.35, 'empty');
+        }
       } else if (type === 'pendulum') {
         box(0, 0, 0.64, 0.28, 0, 1.4, o.memory);
         box(0, 0, 0.72, 0.34, 1.4, 0.075, 'grain');

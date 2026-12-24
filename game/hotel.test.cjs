@@ -44,24 +44,209 @@ function take(w, p, spot) {
   H.act(w, p, 'use');
   assert.equal(spot.got, true);
 }
-test('every floor can be completed using movement, keys and the exit', () => {
+const Night = require('./night.js');
+function useDevice(w, p, d) {
+  Object.assign(p, { x: d.x, y: d.y });
+  assert.equal(H.actionTarget(w, p)?.spot, d);
+  H.act(w, p, 'use');
+}
+function solve(w, p) {
+  const a = w.night;
+  if (a.mode === 'chase') {
+    for (const v of H.route(w, p, w.door)) {
+      for (let j = 0; j < 20 && H.distance(p, v) > 0.09; j++) {
+        const d = H.distance(v, p);
+        H.tick(w, { one: { x: (v.x - p.x) / d, y: (v.y - p.y) / d } }, 0.05);
+      }
+      assert.ok(H.distance(p, v) < 0.12, 'obstruction on ' + w.floor);
+    }
+    assert.ok(a.started && a.done);
+  } else if (a.mode === 'boss') {
+    const b = a.boss;
+    const input = {};
+    for (let i = 0; i < 2000 && !a.done; i++) {
+      const d = H.distance(p, b);
+      const angle = Math.atan2(b.y - p.y, b.x - p.x);
+      input.angle = angle;
+      input.x = 0;
+      input.y = 0;
+      input.sneak = false;
+      if (b.phase === 'warn') {
+        if (b.attack === 'turn') input.angle += Math.PI;
+        if (b.attack === 'quiet') input.sneak = true;
+        if (b.attack === 'dark' && p.lamp) H.act(w, p, 'lamp');
+        if (!Night.safe(p, b)) {
+          if (b.attack === 'near' || b.attack === 'far') {
+            const sign = b.attack === 'near' ? 1 : -1;
+            input.x = (sign * (b.x - p.x)) / d;
+            input.y = (sign * (b.y - p.y)) / d;
+          } else if (['dash', 'run'].includes(b.attack)) {
+            const side = p.mark.y > 8.5 ? -1 : 1;
+            input.y = side * Math.cos(angle);
+            input.x = -side * Math.sin(angle);
+          }
+        }
+      }
+      if (b.phase === 'expose' && !p.lamp) H.act(w, p, 'lamp');
+      H.tick(w, { one: input }, 0.05);
+    }
+    assert.equal(b.hp, 0, 'boss ' + w.floor);
+    assert.equal(p.hearts, 3, 'clean win ' + w.floor);
+    assert.ok(b.round >= Night.bossList[b.id].hp);
+  } else if (a.mode === 'power' || a.mode === 'lift') {
+    for (const i of a.mode === 'power' ? a.order : [0, 1]) {
+      const o = a.devices[i];
+      moveTo(w, o);
+      assert.equal(H.actionTarget(w, p)?.spot, o);
+      H.act(w, p, 'use');
+    }
+  } else if (a.mode === 'code') {
+    moveTo(w, a.devices[0]);
+    H.act(w, p, 'use');
+    moveTo(w, w.door);
+    assert.equal(H.actionTarget(w, p)?.type, 'pin');
+    H.act(w, p, 'pin:' + Night.digits(a).split(' ').reverse().join(''));
+  }
+  assert.ok(H.unlocked(w), 'locked ' + w.floor);
+}
+test('all ten guardians punish a failed dodge, freeze correctly and cannot die from a dark lamp', () => {
+  for (let n = 10; n <= 100; n += 10) {
+    const { w, p } = setup(n);
+    const b = w.night.boss;
+    assert.equal(b.id, n / 10 - 1);
+    const hp = b.hp;
+    w.freeze = 0.9;
+    advance(w, 10);
+    assert.equal(b.clock, 0);
+    advance(w, 85);
+    assert.equal(b.phase, 'warn');
+    assert.equal(b.attack, Night.bossList[b.id].pattern[0]);
+    b.attack = 'dash';
+    advance(w, Math.ceil(b.left / 0.05) + 1);
+    assert.equal(p.hearts, 2);
+    assert.equal(b.hp, hp);
+    b.phase = 'expose';
+    b.left = 2;
+    p.lamp = false;
+    advance(w, 22);
+    assert.equal(b.hp, hp);
+    w.phase = 'playing';
+    for (let j = 0; j < 2; j++) {
+      b.phase = 'warn';
+      b.attack = 'dash';
+      b.left = 0.02;
+      H.tick(w, {}, 0.05);
+    }
+    assert.equal(w.phase, 'lost');
+  }
+});
+test('teammates share a boss health bar and a single opening cannot cost it two lives', () => {
+  const { w, p, q } = setup(10, true);
+  const b = w.night.boss;
+  advance(w, 75);
+  p.y += 1.3;
+  advance(w, 86);
+  assert.equal(b.phase, 'expose');
+  assert.equal(q.hearts, 2);
+  for (const actor of [p, q]) {
+    actor.angle = Math.atan2(b.y - actor.y, b.x - actor.x);
+    actor.lamp = true;
+  }
+  advance(w, 18);
+  assert.equal(b.hp, 2);
+  assert.equal(b.phase, 'recoil');
+});
+test('two different players must pull the lift levers before timeout, with a solo fallback', () => {
+  const { w, p, q } = setup(6, true);
+  const [left, right] = w.night.devices;
+  useDevice(w, p, left);
+  useDevice(w, p, right);
+  assert.ok(!w.night.done);
+  w.time += 41;
+  H.tick(w, {}, 0.01);
+  assert.equal(w.night.first, null);
+  useDevice(w, q, right);
+  useDevice(w, p, left);
+  assert.ok(w.night.done);
+  const team = setup(6, true);
+  useDevice(team.w, team.p, team.w.night.devices[0]);
+  H.leave(team.w, 'two');
+  useDevice(team.w, team.p, team.w.night.devices[1]);
+  assert.ok(team.w.night.done);
+});
+test('phones, panels and locks reject incorrect order or remote guesses and survive a reload', () => {
+  const { w, p } = setup(4);
+  const code = 'pin:' + w.night.pin;
+  Object.assign(p, w.door);
+  H.act(w, p, code);
+  assert.ok(!w.night.done);
+  useDevice(w, p, w.night.devices[0]);
+  H.act(w, p, code);
+  assert.ok(!w.night.done);
+  const copy = H.create(4, false, w.seed);
+  H.restoreSearch(copy, H.checkpoint(w));
+  H.join(copy, 'one');
+  const player = copy.players.one;
+  Object.assign(player, copy.door);
+  H.act(copy, player, 'pin:000');
+  assert.ok(!copy.night.done);
+  H.act(copy, player, code);
+  assert.ok(copy.night.done);
+  const power = setup(2),
+    a = power.w.night;
+  useDevice(power.w, power.p, a.devices[a.order[0]]);
+  useDevice(power.w, power.p, a.devices[a.order[2]]);
+  assert.equal(a.step, 0);
+});
+test('the first call reveals the keys and an active collapse overtakes a stationary player', () => {
+  const { w, p } = setup(1);
+  advance(w, 48);
+  assert.equal(w.night.fx.kind, 'ring');
+  useDevice(w, p, w.night.devices[0]);
+  assert.equal(w.night.fx.kind, 'visitor');
+  assert.ok(p.compass > 0);
+  const chase = setup(3);
+  chase.p.x = 4;
+  advance(chase.w, 175);
+  assert.equal(chase.w.phase, 'lost');
+});
+test('the two gaze rules react to opposite directions and never reach through walls', () => {
+  for (const n of [5, 9]) {
+    const { w, p } = setup(n);
+    Object.assign(w.monsters[0], { x: 5.5, y: 4.5 });
+    p.shield = 0;
+    const danger = n === 5 ? 0 : Math.PI;
+    H.tick(w, { one: { sneak: true, angle: danger } }, 0.05);
+    assert.ok(p.stare > 0);
+    H.tick(w, { one: { sneak: true, angle: Math.PI - danger } }, 0.05);
+    assert.equal(p.stare, 0);
+    w.grid[4] = w.grid[4].slice(0, 3) + '#' + w.grid[4].slice(4);
+    H.tick(w, { one: { sneak: true, angle: danger } }, 0.05);
+    assert.equal(p.stare, 0);
+  }
+});
+
+test('all 100 floors can be completed using the appropriate objective and exit', () => {
   for (let floor = 1; floor <= 100; floor++) {
     const { w, p } = setup(floor);
     assert.equal(new Set(w.grid.map((r) => r.length)).size, 1);
-    assert.equal(w.keys.length, 3);
+    assert.equal(w.keys.length, w.night.mode === 'keys' ? 3 : 0);
+    assert.equal(H.unlocked(w), false);
     assert.ok(w.keys.every((k) => k.item === 'key' && k.drawer && k.opened === null && !k.got));
     assert.equal(H.route(w, p, w.batteries[0]).length, 0);
     for (const item of [
       ...w.closets,
       ...w.monsters,
       ...w.keys,
+      ...w.night.devices,
       w.door,
       ...w.panels,
       ...w.batteries.slice(1),
     ]) {
       assert.ok(H.route(w, p, item).length, 'inaccessible item on ' + floor);
     }
-    if (floor === 13) {
+    if (w.night.mode !== 'keys') solve(w, p);
+    else if (floor === 13) {
       for (let i = 0; i < 3; i++) {
         assert.deepEqual(H.activeKeys(w), [w.keys[i]]);
         assert.deepEqual(
@@ -76,13 +261,16 @@ test('every floor can be completed using movement, keys and the exit', () => {
         assert.equal(w.loop, i + 1);
       }
     } else {
+      if (w.night.gaze) p.shield = 300; // Path test; gaze danger is tested independently.
       for (const k of w.keys) {
         moveTo(w, k);
         take(w, p, k);
       }
     }
-    assert.equal(H.count(w), 3);
-    assert.ok(earned(w, 'keys'));
+    if (w.night.mode === 'keys') {
+      assert.equal(H.count(w), 3);
+      assert.ok(earned(w, 'keys'));
+    }
     moveTo(w, w.door);
     H.act(w, p, 'use');
     assert.equal(w.phase, floor === 100 ? 'won' : 'next', 'floor ' + floor);
@@ -95,12 +283,16 @@ test('the front of each searchable cabinet and desk can be targeted without coll
     const w = H.create(n, false, 712);
     H.join(w, 'one');
     const p = w.players.one;
-    for (const o of H.spots(w)) {
+    for (const o of [...H.spots(w), ...w.night.devices]) {
       if (o === w.batteries[0]) continue; // Secret passage is still sealed.
       Object.assign(p, { x: o.x + 1.14 * o.dx, y: o.y + 1.14 * o.dy, angle: Math.atan2(-o.dy, -o.dx) });
       assert.ok(!H.wall(w, p.x, p.y));
       const target = H.actionTarget(w, p);
       assert.equal(target?.spot, o, 'floor ' + n + ' ' + o.item);
+      if (o.type) {
+        assert.equal(target.type, 'device');
+        continue;
+      }
       assert.equal(target.type, o.drawer ? 'drawer' : 'take');
       assert.ok(!o.got && o.opened === null);
     }
@@ -398,7 +590,9 @@ test('every floor has six reachable coin stashes in drawers or on desks, each pa
       assert.equal(o.got, false);
       take(w, p, o);
       const balance = p.bag.coins;
+      p.angle = Math.atan2(-o.dy, -o.dx);
       H.act(w, p, 'use');
+      assert.notEqual(H.actionTarget(w, p)?.spot, o);
       assert.equal(p.bag.coins, balance);
       assert.equal(o.got, true);
     }
@@ -665,7 +859,7 @@ test('stride advances by actual distance and excludes the corridor teleport', ()
   assert.ok(Math.abs(p.travel - 0.125) < 1e-8);
 });
 test('the long gallery exits into the next corridor on all three repeating layouts', () => {
-  for (const n of [1, 2, 3]) {
+  for (const n of [1, 2, 4]) {
     const { w, p } = setup(n);
     assert.equal(w.grid[4].slice(1, -1), '.'.repeat(23));
     const corner = { x: 23.5, y: 4.5 };
@@ -687,7 +881,7 @@ function advance(w, n, input = {}) {
 test('Shadow 3 has its own model and rushes only on floors 51–75 and 99', () => {
   assert.equal(Creatures.hasModel(3), true);
   assert.equal(Creatures.heights[3], 1.46);
-  for (const n of [1, 26, 50, 51, 66, 75, 76, 99, 100]) {
+  for (const n of [1, 26, 49, 51, 66, 75, 76, 99]) {
     const { w, p } = setup(n);
     const m = w.monsters.find((m) => m.kind === 3) || w.monsters[0];
     const expected = (n >= 51 && n <= 75) || n === 99;
@@ -872,7 +1066,7 @@ test('the four new models retain depth, painted UVs and articulated motion at bo
   }
 });
 test('all five Shadows share the simulation clock and hold their pose during a freeze', () => {
-  for (const floor of [1, 26, 51, 76, 99, 100]) {
+  for (const floor of [1, 26, 51, 76, 99]) {
     const { w } = setup(floor);
     advance(w, 2);
     const shadows = w.monsters.filter((m) => m.kind !== H.twinKind);
@@ -895,7 +1089,7 @@ test('the run seed reproduces a hotel, with every room and exit connected before
     layouts.add(first.grid.join(''));
     for (const property of ['grid', 'props', 'keys', 'loot', 'closets', 'door'])
       assert.deepEqual(copy[property], first[property]);
-    for (const floor of [1, 2, 26, 54, 80, 100]) {
+    for (const floor of [1, 2, 26, 54, 81, 97]) {
       const w = H.create(floor, false, seed);
       H.join(w, 'one');
       const p = w.players.one;

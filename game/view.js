@@ -287,6 +287,11 @@ function HotelView(canvas, still = false) {
     41: ['#97798b', '#342336', '#5a3f50', '#f4beb2'],
     66: ['#768392', '#192734', '#445064', '#ceeaff'],
     99: ['#973734', '#2e171e', '#762425', '#ffac73'],
+    restaurant: ['#9c5343', '#481e21', '#8d572d', '#ffd989'],
+    pool: ['#3d98a3', '#174868', '#60a6ac', '#aff5ff'],
+    clinic: ['#97afa2', '#385f5d', '#708f8c', '#dbf9e1'],
+    cellar: ['#784b36', '#482621', '#775244', '#ed9d52'],
+    suite: ['#756078', '#321f2a', '#665046', '#efc699'],
     hotel: ['#988466', '#422523', '#795538', '#f4bf72'],
   };
   function surface(size) {
@@ -451,14 +456,40 @@ function HotelView(canvas, still = false) {
       seed = (seed * 1664525 + 1013904223) >>> 0;
       return seed / 4294967296;
     };
-    const [paper, wood, rim, gold] = palettes[floor] || palettes.hotel;
+    const zone = Night.zone(floor);
+    const [paper, wood, rim, gold] = palettes[floor] || palettes[zone] || palettes.hotel;
     const c = surface(256);
     const rect = (color, x, y, a, b) => {
       c.fillStyle = color;
       c.fillRect(x, y, a, b);
     };
     rect(paper, 0, 0, 256, 256);
-    if (floor === 25) {
+    if (zone === 'pool' || zone === 'clinic' || zone === 'cellar') {
+      const brick = zone === 'cellar',
+        h = brick ? 22 : 32;
+      for (let j = 0; j < 256; j += h)
+        for (let i = -64; i < 256; i += brick ? 64 : 32) {
+          const x = i + (brick && (j / h) % 2 ? 32 : 0);
+          const w = brick ? 64 : 32;
+          rect('#08161999', x, j, w, h);
+          rect(j > 136 ? wood : paper, x + 1, j + 1, w - 2, h - 2);
+          rect(rand() > 0.5 ? '#f0fcff1a' : '#140f131c', x + 2, j + 2, w - 4, h - 4);
+          rect('#fff2', x + 2, j + 2, w - 5, 1);
+        }
+      if (zone === 'clinic') {
+        rect('#dce5ca', 102, 60, 52, 54);
+        rect('#992732', 121, 67, 14, 40);
+        rect('#992732', 108, 80, 40, 14);
+      } else if (zone === 'pool') {
+        for (let i = 0; i < 256; i += 16) rect('#def8e8', i, 127 + Math.sin(i / 18) * 4, 16, 5);
+      } else
+        for (const y of [28, 48]) {
+          rect('#231917', 0, y, 256, 14);
+          rect('#975736', 0, y + 1, 256, 9);
+          rect('#d59764', 0, y + 3, 256, 2);
+          rect('#34231d', 114, y - 4, 9, 21);
+        }
+    } else if (floor === 25) {
       for (let i = 0; i < 140; i++) rect('#2e362d20', rand() * 256, 0, rand() * 3, rand() * 135);
       rect(wood, 0, 125, 256, 131);
       for (let i = 0; i < 256; i += 32)
@@ -498,6 +529,22 @@ function HotelView(canvas, still = false) {
       rect(wood, 0, y + 3, 256, 2);
       rect('#0002', 0, y + h, 256, 3);
     }
+    if (zone === 'suite')
+      for (let j = 0; j < 14; j++) {
+        rect('#311b2177', rand() * 256, rand() * 100, 1 + rand() * 5, rand() * 105);
+      }
+    if (zone === 'restaurant')
+      for (let x = 16; x < 256; x += 32) {
+        rect('#ffc87755', x, 12, 1, 145);
+        for (let y = 29; y < 160; y += 39) {
+          c.save();
+          c.translate(x, y);
+          c.rotate(Math.PI / 4);
+          c.strokeStyle = '#ffcb6b99';
+          c.strokeRect(-5, -5, 10, 10);
+          c.restore();
+        }
+      }
     for (let i = 0; i < 7000; i++)
       rect(rand() > 0.5 ? '#fff5cf11' : '#160f1222', rand() * 256, rand() * 256, rand() * 3, rand() * 4);
     for (let i = 0; i < 44; i++) {
@@ -713,7 +760,7 @@ function HotelView(canvas, still = false) {
   // Sample floor and ceiling at half resolution, projecting each row onto the map.
   const planeCanvas = document.createElement('canvas'),
     pc = planeCanvas.getContext('2d');
-  function drawPlanes(focal, ca, sa, p, floor, dark, horizon) {
+  function drawPlanes(focal, ca, sa, p, floor, dark, horizon, w) {
     const width = W / 2,
       height = H / 2;
     if (planeCanvas.width !== width || planeCanvas.height !== height) {
@@ -721,7 +768,10 @@ function HotelView(canvas, still = false) {
       planeCanvas.height = height;
     }
     const data = planes.data;
-    const school = floor === 25 || floor === -1,
+    const zone = Night.zone(floor),
+      pool = zone === 'pool',
+      collapse = w.night?.mode === 'chase' ? w.night.front : -99;
+    const school = floor === 25 || floor === -1 || zone === 'clinic' || zone === 'cellar',
       red = floor === 99,
       purple = floor === 41;
     for (let y = 0; y < height; y++) {
@@ -761,6 +811,17 @@ function HotelView(canvas, still = false) {
           data[i] = light + 6;
           data[i + 1] = light * (red ? 0.44 : bulb || glow ? 0.78 : 0.86) + 5;
           data[i + 2] = light * (purple ? 1 : bulb || glow ? 0.51 : 0.85) + 9;
+        } else if (wx < collapse + 0.45) {
+          data[i] = wx < collapse ? 5 : 175;
+          data[i + 1] = wx < collapse ? 2 : 43;
+          data[i + 2] = 13;
+        } else if (pool) {
+          const wave = Math.sin(wx * 8 + wy * 3 + (reduced ? 0 : w.time * 1.6));
+          const shine = wave > 0.85 ? 36 : 0;
+          const l = (seam ? 34 : 87 + wave * 14 + shine + glow * 65) * k;
+          data[i] = l * 0.39;
+          data[i + 1] = l * 1.1;
+          data[i + 2] = l * 1.39;
         } else if (school) {
           const value = (seam ? 39 : (Math.floor(wx) + Math.floor(wy)) % 2 === 0 ? 108 : 72) * k;
           data[i] = value;
@@ -793,7 +854,15 @@ function HotelView(canvas, still = false) {
       materialKey = key;
       material = materials(floor, world.loop);
     }
-    const dark = floor === 66 || world.anomaly?.kind === 'dark';
+    const a = world.night || {},
+      b = a.boss;
+    const dark = floor === 66 || world.anomaly?.kind === 'dark' || (a.mode === 'power' && !a.done);
+    const effect = !still && !world.below && a.fx ? a.fx.kind : '';
+    const age = effect ? world.time - a.fx.at : 0;
+    const shaking =
+      !reduced &&
+      !still &&
+      ((a.started && !a.done) || b?.phase === 'strike' || (effect === 'knock' && age < 1));
     const ripple = world.anomaly?.kind === 'rift';
     const time = world.time;
     const focal = Math.max(W * 0.73, H * 0.4),
@@ -801,8 +870,8 @@ function HotelView(canvas, still = false) {
       sa = Math.sin(angle);
     const depth = new Float32Array(W);
     // Project every surface and sprite relative to the same moving horizon.
-    const horizon = H / 2 + focal * Math.tan(pitch);
-    drawPlanes(focal, ca, sa, p, floor, dark, horizon);
+    const horizon = H / 2 + focal * Math.tan(pitch) + (shaking ? H * 0.008 * Math.sin(time * 34) : 0);
+    drawPlanes(focal, ca, sa, p, floor, dark, horizon, world);
     for (let x = 0; x < W; x += 2) {
       let cam = (x - W / 2) / focal,
         rx = ca - sa * cam,
@@ -869,7 +938,7 @@ function HotelView(canvas, still = false) {
       if (z < 0.13) return;
       const person = type === 'person';
       const model = person ? Hotel.twinKind : type === 'shadow' ? kind : 0;
-      const size = Creatures.heights[model] || 0.52;
+      const size = type === 'boss' ? 1.61 : Creatures.heights[model] || 0.52;
       const unit = focal / z,
         h = unit * size;
       const sx = W / 2 + unit * (dy * ca - dx * sa);
@@ -907,7 +976,25 @@ function HotelView(canvas, still = false) {
       ctx.fillStyle = g;
       ctx.fillRect(-1, -1, 2, 2);
       ctx.restore();
-      if (model) {
+      if (type === 'boss') {
+        if (o.phase === 'dead') ctx.globalAlpha = Math.max(0, 1 - (world.time - o.hit) * 1.45);
+        if (o.phase === 'echo') ctx.globalAlpha = 0.52;
+        Guardians.paint(ctx, o, h, 0, reduced);
+        if (o.phase === 'expose' && o.charge > 0) {
+          ctx.strokeStyle = '#acffff';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(0, 0, 0.165 * h, -Math.PI / 2, Math.PI * 2 * o.charge - Math.PI / 2);
+          ctx.stroke();
+        }
+      } else if (model) {
+        if (type === 'shadow' && a.gaze) {
+          const g = ctx.createRadialGradient(0, 0, 0, 0, 0, h * 0.66);
+          g.addColorStop(0, a.gaze === 'turn' ? '#ff3b18d9' : '#529fffdf');
+          g.addColorStop(1, '#0000');
+          ctx.fillStyle = g;
+          ctx.fillRect(-h, -h, h * 2, h * 2);
+        }
         const outfit = person && Gear.skins.find((v) => v.id === o.bag?.skin);
         const style = {
           skin: o.bag?.skin,
@@ -978,6 +1065,53 @@ function HotelView(canvas, still = false) {
         return { ...o, slot: o.copy, nick: copy?.nick, bag: copy?.bag, type: 'person' };
       }),
     ];
+    if (!still && !world.below) {
+      if (!(floor === 1 && a.heard)) sprites.push(...a.devices);
+      if (b?.phase === 'expose' && (b.id === 6 || b.id === 9)) {
+        for (const sign of [-1, 1])
+          sprites.push({
+            ...b,
+            type: 'boss',
+            x: b.x + 1.35,
+            y: Math.max(4.65, Math.min(12.35, b.y + sign * 2.3)),
+            phase: 'echo',
+          });
+      }
+      if (b && (!a.done || time - b.hit < 0.7)) sprites.push({ ...b, type: 'boss' });
+      if (a.started && !a.done && a.front > 1) {
+        // The pursuit shares the simulation's moving collapse line.
+        const x = Math.floor(a.front);
+        const lane = [5, 4, 6].find((y) => world.grid[y][x] === '.');
+        if (lane)
+          sprites.push({
+            x: a.front,
+            y: lane + 0.5,
+            type: 'shadow',
+            kind: 5,
+            hover: time,
+            travel: time * 2,
+            facing: 0,
+          });
+      }
+      if (effect === 'visitor' && age < 3) {
+        sprites.push({
+          x: 8.1 - age * 1.84,
+          y: 4.5,
+          type: 'shadow',
+          kind: 5,
+          hover: time,
+          travel: age * 2,
+          facing: Math.PI,
+        });
+      }
+      if (effect === 'slideRoom' && !reduced)
+        for (const o of sprites) {
+          if (!o.item) continue;
+          const slide = Math.sin((age * Math.PI) / 4) ** 2 * 0.36;
+          o.x += o.dx * slide;
+          o.y += o.dy * slide;
+        }
+    }
     if (floor === 1) {
       const slide = world.open ? (reduced ? 1 : Math.min(1, (time - world.openedAt) * 1.6)) : 0;
       sprites.push({ type: 'wardrobe', x: 5.5 + slide * slide * (3 - 2 * slide), y: 4.21 });
@@ -998,6 +1132,135 @@ function HotelView(canvas, still = false) {
         const light = 0.5 + 0.5 * Math.sin(i + time * 0.83);
         ctx.fillStyle = 'rgba(255,218,156,' + light * (p.lamp ? 0.34 : 0.145) + ')';
         ctx.fillRect(x, y, 1 + (i % 2), 1 + (i % 2));
+      }
+    }
+    if (!still && !world.below && !p.hidden) {
+      if (a.started && !a.done) {
+        // Fragments fall in front of the runner. The advancing black floor is
+        // projected in world coordinates, so looking back shows the actual gap.
+        ctx.fillStyle = '#37221b';
+        if (!reduced)
+          for (let j = 0; j < 32; j++) {
+            const f = (time * (0.54 + 0.046 * (j % 3)) + j * 0.161) % 1;
+            ctx.save();
+            ctx.translate(W * ((j * 0.393) % 1), H * f * f);
+            ctx.rotate(j + f * 7);
+            ctx.fillRect(-4, -3, 6 + 12 * (j % 3), 6 + 4 * (j % 2));
+            ctx.restore();
+          }
+      }
+      if (b && !a.done) {
+        const warn = b.phase === 'warn',
+          strike = b.phase === 'strike';
+        const tint =
+          b.phase === 'expose' ? '#8affff' : warn || strike ? '#ff7052' : Night.bossList[b.id].color;
+        if (!reduced)
+          for (let j = 0; j < 26; j++) {
+            const u = (b.clock * 0.23 + j * 0.103) % 1;
+            ctx.fillStyle = tint + '99';
+            ctx.fillRect(W * ((j * 0.611 + 0.024 * Math.sin(j + u * 5)) % 1), H * (1 - u), 2, 3);
+          }
+        if (warn && b.attack === 'dash' && p.mark) {
+          const dx = b.x - p.mark.x,
+            dy = b.y - p.mark.y,
+            len = Math.max(0.001, Math.hypot(dx, dy));
+          for (const j of [-1, 1]) {
+            ctx.beginPath();
+            let visible = false;
+            for (let u = -4; u <= len; u += 0.1) {
+              const wx = p.mark.x - p.x + (dx * u + dy * 0.92 * j) / len,
+                wy = p.mark.y - p.y + (dy * u - dx * 0.92 * j) / len;
+              const z = wx * ca + wy * sa;
+              if (z < 0.13) continue;
+              ctx[visible ? 'lineTo' : 'moveTo'](
+                W / 2 + (focal * (wy * ca - wx * sa)) / z,
+                horizon + (focal * 0.81) / z,
+              );
+              visible = true;
+            }
+            ctx.strokeStyle = Night.safe(p, b) ? '#5dffdc' : '#ff623e';
+            ctx.lineWidth = 4;
+            ctx.stroke();
+          }
+        }
+        if ((warn || strike) && p.mark && ['run', 'near', 'far'].includes(b.attack)) {
+          const from = ['near', 'far'].includes(b.attack) ? b : p.mark;
+          const r = { near: 4, far: 5, dash: 1.18, run: 2 }[b.attack];
+          ctx.strokeStyle = Night.safe(p, b) ? '#80fff0bb' : '#ff5429df';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          let started = false;
+          for (let j = 0; j <= 96; j++) {
+            const x = from.x - p.x + r * Math.cos((j * Math.PI) / 48),
+              y = from.y - p.y + r * Math.sin((j * Math.PI) / 48);
+            const z = x * ca + y * sa,
+              s = W / 2 + (focal * (y * ca - x * sa)) / z;
+            if (z < 0.16 || z > depth[Math.floor(s)]) {
+              started = false;
+              continue;
+            }
+            ctx[started ? 'lineTo' : 'moveTo'](s, horizon + (0.81 * focal) / z);
+            started = true;
+          }
+          ctx.stroke();
+        }
+        if (warn || strike) {
+          const f = strike ? 1 : 1 - b.left / b.duration;
+          if (b.id === 3) {
+            ctx.beginPath();
+            ctx.moveTo(0, H);
+            for (let i = 0; i <= W + 3; i += 3)
+              ctx.lineTo(i, H * (1 - 0.38 * f) + 9 * Math.sin(i * 0.029 + (reduced ? 0 : b.clock * 4)));
+            ctx.lineTo(W, H);
+            ctx.fillStyle = '#1993b244';
+            ctx.fill();
+            ctx.strokeStyle = '#7edff5a6';
+            ctx.stroke();
+          }
+          if (b.id === 2 || b.id === 7) {
+            ctx.strokeStyle = b.id === 2 ? '#b9cfdd77' : '#a2bb53aa';
+            ctx.lineWidth = b.id === 2 ? 1 : 4;
+            for (let j = 0; j < 4; j++) {
+              ctx.save();
+              ctx.translate(j % 2 ? W : 0, j < 2 ? 0 : H);
+              ctx.scale(j % 2 ? -1 : 1, j < 2 ? 1 : -1);
+              for (let k = 1; k <= 5; k++) {
+                const r = H * 0.055 * k * f;
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(r * 0.32, 1.3 * r);
+                ctx.lineTo(r, r * 0.85);
+                ctx.lineTo(r * 1.6, r * 0.35);
+                ctx.lineTo(0, 0);
+                ctx.stroke();
+              }
+              ctx.restore();
+            }
+          }
+        }
+        if (strike) {
+          const q = reduced ? 0.6 : 1 - b.left / b.duration;
+          ctx.strokeStyle = tint + '88';
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.arc(W * 0.5, H * 0.5, Math.max(1, q * W * 0.7), 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+      const wound = time - p.wound < 0.6;
+      if (wound || (a.started && !a.done) || b?.phase === 'warn' || p.stare) {
+        const vignette = ctx.createRadialGradient(
+          W / 2,
+          H / 2,
+          H * 0.23,
+          W / 2,
+          H / 2,
+          Math.hypot(W, H) * 0.55,
+        );
+        vignette.addColorStop(0, '#2c060000');
+        vignette.addColorStop(1, wound ? '#ff3114ce' : b && Night.safe(p, b) ? '#227c744a' : '#cb261580');
+        ctx.fillStyle = vignette;
+        ctx.fillRect(0, 0, W, H);
       }
     }
     if (ripple || p.caught || p.hidden) {
